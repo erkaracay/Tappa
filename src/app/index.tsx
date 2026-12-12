@@ -1,12 +1,14 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Coupon } from '@/components/Coupon';
 import { DayRail } from '@/components/DayRail';
 import { Limon, Star } from '@/components/Decor';
 import { Drawer } from '@/components/Drawer';
+import { TripBar } from '@/components/TripBar';
 import { Icon } from '@/components/Icon';
 import { Press } from '@/components/Press';
 import { Scribble } from '@/components/Scribble';
@@ -59,100 +61,142 @@ function TripToday() {
             { label: 'Yerler', icon: 'pin', onPress: () => router.push('/yerler') },
           ]}
         />
-      }>
+      }
+    >
+      <TripBar />
       <DayRail
         days={days.map((d) => ({ key: d.id, ...railLabel(trip.start_date, d) }))}
         selected={day.id}
         onSelect={(id) => setSel(days.findIndex((d) => d.id === id))}
+        onEdit={() => router.push('/gezi')}
       />
 
-      <View style={{ paddingHorizontal: space.lg, paddingTop: 14, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <Press haptic="none" onPress={() => router.push({ pathname: '/gun/[id]', params: { id: day.id } })} accessibilityLabel={`${day.city} gün planı`} style={{ flexShrink: 1 }}>
-          <Display size={66} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-            {day.city}
-          </Display>
-          <Body style={{ marginTop: 2 }}>
-            {date ? `${date}, ` : ''}
-            {cityDayNo(days, day)}. gün
-          </Body>
-        </Press>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 22 }}>
-          <Star size={20} rotate={-10} />
-          <Star size={13} rotate={14} color={palette.navy} />
-          <Press haptic="light" onPress={() => router.push('/gezi')} accessibilityLabel="Gezi ayarları">
-            <Limon size={40} />
+      {/* Keyed by day so switching days plays a short entrance instead of a hard cut. */}
+      <Animated.View key={day.id} entering={FadeIn.duration(180)}>
+        <View
+          style={{
+            paddingHorizontal: space.lg,
+            paddingTop: 14,
+            flexDirection: 'row',
+            alignItems: 'flex-end',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Press
+            haptic="none"
+            onPress={() => router.push({ pathname: '/gun/[id]', params: { id: day.id } })}
+            accessibilityLabel={`${day.city} gün planı`}
+            style={{ flexShrink: 1 }}
+          >
+            <Display size={66} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+              {day.city}
+            </Display>
+            <Body style={{ marginTop: 2 }}>
+              {date ? `${date}, ` : ''}
+              {cityDayNo(days, day)}. gün
+            </Body>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 }}>
+              <Body color={palette.navy} style={{ fontFamily: fonts.bodyBold }}>
+                Günün planı
+              </Body>
+              <Icon name="arrow" size={16} color={palette.navy} strokeWidth={2.4} />
+            </View>
           </Press>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 22 }}>
+            <Star size={20} rotate={-10} />
+            <Star size={13} rotate={14} color={palette.navy} />
+            <Limon size={40} />
+          </View>
         </View>
-      </View>
 
-      {next ? (
-        <NextStop
-          place={next}
-          prev={places.slice(0, places.indexOf(next)).reverse().find((p) => p.lat != null) ?? null}
-          arriveBy={italyTime(dayDate(trip.start_date, day.idx), next.time)}
-          me={me}
-          stay={stay}
-          ticketId={ticketFor(next.id)?.id}
-          onVisited={() => toggle(next)}
-        />
-      ) : (
-        <Ticket style={{ marginTop: space.md }}>
-          <TicketHeader title={places.length ? 'Gün bitti' : 'Boş gün'} />
-          <TicketBody roundBottom style={{ gap: 12, paddingBottom: 14 }}>
-            <Hand color={people[me].color} size={16}>
-              {places.length ? 'hepsinin üstü çizildi. afiyet olsun' : 'bu güne henüz bir şey eklenmedi'}
-            </Hand>
+        {next ? (
+          <Animated.View key={next.id} entering={FadeInDown.duration(240)}>
+            <NextStop
+              place={next}
+              prev={
+                places
+                  .slice(0, places.indexOf(next))
+                  .reverse()
+                  .find((p) => p.lat != null) ?? null
+              }
+              arriveBy={italyTime(dayDate(trip.start_date, day.idx), next.time)}
+              me={me}
+              stay={stay}
+              ticketId={ticketFor(next.id)?.id}
+              onVisited={() => toggle(next)}
+            />
+          </Animated.View>
+        ) : (
+          <Ticket style={{ marginTop: space.md }}>
+            <TicketHeader title={places.length ? 'Gün bitti' : 'Boş gün'} />
+            <TicketBody roundBottom style={{ gap: 12, paddingBottom: 14 }}>
+              <Hand color={people[me].color} size={16}>
+                {places.length ? 'hepsinin üstü çizildi. afiyet olsun' : `${day.city.toLocaleLowerCase('tr')} için bu güne bir şey koyalım`}
+              </Hand>
+              <Button
+                label="Yeni yer ekle"
+                icon="plus"
+                onPress={() => router.push({ pathname: '/yer/[id]', params: { id: 'yeni', day: day.id, city: day.city } })}
+              />
+              {!places.length && (
+                <Button
+                  label="İstek listesinden seç"
+                  icon="pin"
+                  variant="dashed"
+                  display={false}
+                  height={48}
+                  onPress={() => router.push({ pathname: '/yerler', params: { pick: day.id } })}
+                />
+              )}
+            </TicketBody>
+          </Ticket>
+        )}
+
+        {looseTickets.length > 0 && (
+          <View style={{ marginHorizontal: space.lg, marginTop: 14, gap: 6 }}>
+            <Display size={24} accessibilityRole="header">
+              Bugünün biletleri
+            </Display>
+            {looseTickets.map((t) => (
+              <DayTicket key={t.id} t={t} />
+            ))}
+          </View>
+        )}
+
+        {rest.length > 0 && (
+          <View style={{ marginHorizontal: space.lg, marginTop: 14 }}>
+            <Display size={24} style={{ marginBottom: 6, letterSpacing: 0.5 }} accessibilityRole="header">
+              Günün kalanı
+            </Display>
+            <View style={{ gap: 6 }}>
+              {rest.map((p, i) => (
+                <Animated.View key={p.id} entering={FadeInDown.delay(40 * i).duration(220)}>
+                  <Coupon
+                    key={p.id}
+                    time={p.time}
+                    name={p.name}
+                    visitedBy={p.visited_by}
+                    me={me}
+                    onPress={() => router.push({ pathname: '/yer/[id]', params: { id: p.id } })}
+                    onToggleVisited={() => toggle(p)}
+                  />
+                </Animated.View>
+              ))}
+            </View>
+          </View>
+        )}
+        {places.length > 0 && (
+          <View style={{ marginHorizontal: space.lg, marginTop: 10 }}>
             <Button
               label="Yer ekle"
               icon="plus"
+              variant="dashed"
+              height={52}
               onPress={() => router.push({ pathname: '/yer/[id]', params: { id: 'yeni', day: day.id, city: day.city } })}
             />
-          </TicketBody>
-        </Ticket>
-      )}
-
-      {looseTickets.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: 14, gap: 6 }}>
-          <Display size={24} accessibilityRole="header">
-            Bugünün biletleri
-          </Display>
-          {looseTickets.map((t) => (
-            <DayTicket key={t.id} t={t} />
-          ))}
-        </View>
-      )}
-
-      {rest.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: 14 }}>
-          <Display size={24} style={{ marginBottom: 6, letterSpacing: 0.5 }} accessibilityRole="header">
-            Günün kalanı
-          </Display>
-          <View style={{ gap: 6 }}>
-            {rest.map((p) => (
-              <Coupon
-                key={p.id}
-                time={p.time}
-                name={p.name}
-                visitedBy={p.visited_by}
-                me={me}
-                onPress={() => router.push({ pathname: '/yer/[id]', params: { id: p.id } })}
-                onToggleVisited={() => toggle(p)}
-              />
-            ))}
           </View>
-        </View>
-      )}
-      {places.length > 0 && (
-        <View style={{ marginHorizontal: space.lg, marginTop: 10 }}>
-          <Button
-            label="Yer ekle"
-            icon="plus"
-            variant="dashed"
-            height={52}
-            onPress={() => router.push({ pathname: '/yer/[id]', params: { id: 'yeni', day: day.id, city: day.city } })}
-          />
-        </View>
-      )}
+        )}
+      </Animated.View>
     </Screen>
   );
 }
@@ -163,7 +207,8 @@ function DayTicket({ t }: { t: TicketRow }) {
     <Press
       onPress={() => router.push({ pathname: '/bilet/[id]', params: { id: t.id } })}
       accessibilityLabel={`${TICKET_KINDS[t.kind].title}, ${t.title}`}
-      style={{ flexDirection: 'row', minHeight: 56, backgroundColor: palette.paper, borderRadius: 5, overflow: 'hidden' }}>
+      style={{ flexDirection: 'row', minHeight: 56, backgroundColor: palette.paper, borderRadius: 5, overflow: 'hidden' }}
+    >
       <View style={{ width: 76, backgroundColor: look.bg, alignItems: 'center', justifyContent: 'center' }}>
         {t.time ? (
           <Display size={24} color={look.fg}>
@@ -211,14 +256,14 @@ function NextStop({
   return (
     <Ticket style={{ marginTop: space.md }}>
       <TicketHeader title="Sıradaki durak" right={place.time ? undefined : 'Saat yok'} />
-      <Press haptic="none" onPress={() => router.push({ pathname: '/yer/[id]', params: { id: place.id } })} accessibilityLabel={`${place.name} düzenle`}>
+      <Press
+        haptic="none"
+        onPress={() => router.push({ pathname: '/yer/[id]', params: { id: place.id } })}
+        accessibilityLabel={`${place.name} düzenle`}
+      >
         <TicketBody>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            {place.time && (
-              <Display size={76}>
-                {place.time}
-              </Display>
-            )}
+            {place.time && <Display size={76}>{place.time}</Display>}
             <View style={{ flex: 1 }}>
               <Scribble done={!!place.visited_by} color={people[place.visited_by ?? me].color} seed={place.name}>
                 <Display size={place.time ? 27 : 40}>{place.name}</Display>
@@ -271,7 +316,8 @@ function NextStop({
               justifyContent: 'center',
               flexDirection: 'row',
               gap: 6,
-            }}>
+            }}
+          >
             <Icon name="check" size={20} color={people[me].color} strokeWidth={2.6} />
             <Display size={22} color={people[me].color} style={{ letterSpacing: 0.8 }}>
               Gezdik
@@ -284,7 +330,8 @@ function NextStop({
           onPress={onVisited}
           haptic="medium"
           accessibilityLabel={`${place.name} gezildi olarak işaretle`}
-          style={{ height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          style={{ height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+        >
           <Icon name="pen" size={18} color={people[me].color} />
           <Body style={{ fontFamily: fonts.bodyBold }} color={people[me].color}>
             Gezdik, üstünü çiz

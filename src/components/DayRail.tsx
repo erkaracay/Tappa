@@ -4,6 +4,7 @@ import { ScrollView, useWindowDimensions, View, type ScrollViewInstance } from '
 import { Display, Label } from '@/theme/Text';
 import { line, palette } from '@/theme/tokens';
 import { Dashed } from './Dashed';
+import { Icon } from './Icon';
 import { Press } from './Press';
 
 export type RailDay = { key: string; big: string; small: string };
@@ -12,7 +13,18 @@ export type RailDay = { key: string; big: string; small: string };
 const CELL = 60;
 const GAP = line.width;
 
-export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selected: string; onSelect: (key: string) => void }) {
+export function DayRail({
+  days,
+  selected,
+  onSelect,
+  onEdit,
+}: {
+  days: RailDay[];
+  selected: string;
+  onSelect: (key: string) => void;
+  /** Adds a last cell to change days and cities. */
+  onEdit?: () => void;
+}) {
   const ref = useRef<ScrollViewInstance>(null);
   const { width } = useWindowDimensions();
   const index = days.findIndex((d) => d.key === selected);
@@ -58,6 +70,21 @@ export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selecte
             </View>
           );
         })}
+        {onEdit && (
+          <View style={{ flexDirection: 'row' }}>
+            <Dashed direction="vertical" />
+            <Press
+              haptic="light"
+              onPress={onEdit}
+              accessibilityLabel="Günleri ve şehirleri düzenle"
+              style={{ width: CELL + 16, height: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.ground, gap: 2 }}>
+              <Icon name="plus" size={20} strokeWidth={2.6} />
+              <Label color={palette.ink} style={{ letterSpacing: 0.8 }}>
+                DÜZENLE
+              </Label>
+            </Press>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
