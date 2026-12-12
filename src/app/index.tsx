@@ -6,8 +6,9 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Button } from '@/components/Button';
 import { Coupon } from '@/components/Coupon';
 import { DayRail } from '@/components/DayRail';
-import { Limon, Star } from '@/components/Decor';
+import { Star } from '@/components/Decor';
 import { Drawer } from '@/components/Drawer';
+import { LimonBuddy } from '@/components/LimonBuddy';
 import { TripBar } from '@/components/TripBar';
 import { Icon } from '@/components/Icon';
 import { Press } from '@/components/Press';
@@ -105,7 +106,7 @@ function TripToday() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 22 }}>
             <Star size={20} rotate={-10} />
             <Star size={13} rotate={14} color={palette.navy} />
-            <Limon size={40} />
+            <LimonBuddy size={40} color={people[me].color} />
           </View>
         </View>
 
