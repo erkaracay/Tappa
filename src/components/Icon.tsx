@@ -2,7 +2,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { palette } from '@/theme/tokens';
 
-export type IconName = 'walk' | 'bus' | 'train' | 'ticket' | 'pin' | 'arrow' | 'back' | 'plus' | 'check';
+export type IconName = 'walk' | 'bus' | 'train' | 'ticket' | 'pin' | 'arrow' | 'back' | 'plus' | 'check' | 'undo' | 'minus' | 'star' | 'trash' | 'settings' | 'pen';
 
 const paths: Record<IconName, React.ReactNode> = {
   walk: (
@@ -29,6 +29,17 @@ const paths: Record<IconName, React.ReactNode> = {
   back: <Path d="M15 5l-7 7 7 7" />,
   plus: <Path d="M12 5v14M5 12h14" />,
   check: <Path d="M5 12.5l4.5 4.5L19 7.5" />,
+  undo: <Path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  pen: <Path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 7l3 3" />,
+  minus: <Path d="M5 12h14" />,
+  star: <Path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z" />,
+  trash: <Path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  settings: (
+    <>
+      <Circle cx={12} cy={12} r={3} />
+      <Path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
+    </>
+  ),
 };
 
 export function Icon({

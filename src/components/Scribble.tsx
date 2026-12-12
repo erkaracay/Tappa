@@ -84,6 +84,8 @@ export function Scribble({
   const len = stroke?.len ?? 1;
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: len * (1 - progress.value),
+    // Round caps would leave a dot at the start while undrawn.
+    strokeOpacity: progress.value > 0.01 ? 0.88 : 0,
   }));
 
   return (
@@ -94,7 +96,6 @@ export function Scribble({
           <APath
             d={stroke.d}
             stroke={color}
-            strokeOpacity={0.88}
             strokeWidth={Math.max(3.5, box.h * 0.16)}
             strokeLinecap="round"
             strokeLinejoin="round"

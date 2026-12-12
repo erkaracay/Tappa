@@ -9,7 +9,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { StoreProvider } from '@/data/store';
+import { TripProvider } from '@/data/trip';
 import { palette } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync();
@@ -33,14 +33,18 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StoreProvider>
+        <TripProvider>
           <StatusBar style="dark" />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.ground } }}>
             <Stack.Screen name="index" />
-            <Stack.Screen name="gun" />
+            <Stack.Screen name="kim" options={{ gestureEnabled: false }} />
+            <Stack.Screen name="gun/[id]" />
+            <Stack.Screen name="yerler" />
+            <Stack.Screen name="yer/[id]" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="gezi" />
             <Stack.Screen name="bilet" options={{ presentation: 'modal' }} />
           </Stack>
-        </StoreProvider>
+        </TripProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

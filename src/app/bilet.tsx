@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -8,13 +9,14 @@ import { Screen } from '@/components/Screen';
 import { TearStub } from '@/components/TearStub';
 import { Ticket, TicketBody, TicketHeader } from '@/components/Ticket';
 import { sampleTrain as t } from '@/data/sample';
-import { useStore } from '@/data/store';
 import { Body, Display, Hand, Label } from '@/theme/Text';
 import { fonts, line, palette, people, space } from '@/theme/tokens';
 
-/** A stored ticket. Works offline. Pull the stub to mark it used. */
+/**
+ * Demo ticket until the wallet lands (next PR). Pull the stub to mark it used.
+ */
 export default function TicketScreen() {
-  const { stubTorn, setStubTorn } = useStore();
+  const [stubTorn, setStubTorn] = useState(false);
   return (
     <Screen
       footer={
