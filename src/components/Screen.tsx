@@ -21,7 +21,11 @@ export function Screen({
       {scroll ? (
         <ScrollView
           contentContainerStyle={[{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120 }, contentContainerStyle]}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          // Keep the focused field above the keyboard (iOS), and let taps on buttons through.
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive">
           {children}
         </ScrollView>
       ) : (

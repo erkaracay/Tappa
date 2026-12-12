@@ -39,8 +39,9 @@ function vehicleIcon(l: Extract<TransitLeg, { mode: 'transit' }>) {
   return v.includes('otobüs') || v.includes('bus') || v.includes('tram') ? 'bus' : 'train';
 }
 
-type StopPlace = Pick<PlaceWithNotes, 'name' | 'lat' | 'lng'>;
-const pin = (p: StopPlace | null | undefined) => (p && p.lat != null && p.lng != null ? { name: p.name, at: { lat: p.lat, lng: p.lng } } : null);
+type StopPlace = Pick<PlaceWithNotes, 'name' | 'lat' | 'lng' | 'google_place_id'>;
+const pin = (p: StopPlace | null | undefined) =>
+  p && p.lat != null && p.lng != null ? { name: p.name, at: { lat: p.lat, lng: p.lng }, placeId: p.google_place_id } : null;
 
 /** Route to a stop: from the previous stop, else here (in the city), else the stay. */
 export function useStopRoute(place: StopPlace, prev: StopPlace | null, arriveBy?: string, stay?: StopPlace | null) {
@@ -80,6 +81,18 @@ export function TransitInfo({
           Haritada bul, süreler gelsin
         </Body>
       </Press>
+    );
+  }
+  if (t.gap) {
+    return (
+      <View style={{ marginTop: space.md, gap: 2 }}>
+        <Hand color={color} size={15}>
+          {`${t.gap.from.toLocaleLowerCase('tr')} buradan ${t.gap.km.toLocaleString('tr')} km uzakta`}
+        </Hand>
+        <Body size={13} color={palette.inkSoft}>
+          Şehirler arası yolu bilet olarak ekle. Buraya varınca GİT seni bulunduğun yerden götürür.
+        </Body>
+      </View>
     );
   }
   if (t.far) {

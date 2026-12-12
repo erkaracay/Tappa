@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { BackLink, Field, StepButton } from '@/components/Form';
@@ -53,7 +53,7 @@ export default function NewTrip() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <>
       <Screen>
         <View style={{ paddingHorizontal: space.lg }}>
           <BackLink label="Geziler" />
@@ -124,6 +124,6 @@ export default function NewTrip() {
           <Button label={busy ? 'Açılıyor' : 'Geziyi aç'} icon="check" onPress={create} />
         </View>
       </Screen>
-    </KeyboardAvoidingView>
+    </>
   );
 }
