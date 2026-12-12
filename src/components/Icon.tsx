@@ -2,7 +2,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { palette } from '@/theme/tokens';
 
-export type IconName = 'walk' | 'bus' | 'train' | 'ticket' | 'pin' | 'arrow' | 'back' | 'plus' | 'check' | 'undo' | 'minus' | 'star' | 'trash' | 'settings' | 'pen' | 'plane' | 'fork' | 'bed' | 'file' | 'image';
+export type IconName = 'walk' | 'bus' | 'train' | 'ticket' | 'pin' | 'arrow' | 'back' | 'plus' | 'check' | 'undo' | 'minus' | 'star' | 'trash' | 'settings' | 'pen' | 'plane' | 'fork' | 'bed' | 'file' | 'image' | 'down' | 'share' | 'users';
 
 const paths: Record<IconName, React.ReactNode> = {
   walk: (
@@ -37,14 +37,19 @@ const paths: Record<IconName, React.ReactNode> = {
   file: <Path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6" />,
   image: <Path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9.5a1 1 0 1 0 0-.01" />,
   minus: <Path d="M5 12h14" />,
-  star: <Path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z" />,
-  trash: <Path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
-  settings: (
+  down: <Path d="M6 9l6 6 6-6" />,
+  share: <Path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8" />,
+  users: (
     <>
-      <Circle cx={12} cy={12} r={3} />
-      <Path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
+      <Circle cx={9} cy={8} r={3} />
+      <Circle cx={17} cy={9} r={2.4} />
+      <Path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 14.2c3 .2 5.5 2.6 5.5 5.8" />
     </>
   ),
+  star: <Path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z" />,
+  trash: <Path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  // Sliders: reads as "settings" without looking like a sun.
+  settings: <Path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" />,
 };
 
 export function Icon({
