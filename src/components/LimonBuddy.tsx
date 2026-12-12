@@ -123,27 +123,27 @@ export function LimonBuddy({ size = 40, color = palette.navy }: { size?: number;
         </Animated.View>
       </Pressable>
       {says && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              right: size * 0.6,
-              bottom: size * 0.95,
-              backgroundColor: palette.paper,
-              borderWidth: line.width,
-              borderColor: palette.ink,
-              borderRadius: radius.ticket * 2,
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              transformOrigin: 'bottom right',
-            },
-            bubbleStyle,
-          ]}>
-          <Hand color={color} size={15} numberOfLines={1} style={{ flexShrink: 0 }}>
-            {says}
-          </Hand>
-        </Animated.View>
+        // A wide, invisible box anchored to the right: the bubble inside sizes to its text.
+        // Without it the absolute bubble is squeezed to Limon's width on iOS and the text truncates.
+        <View pointerEvents="none" style={{ position: 'absolute', right: size * 0.6, bottom: size * 0.95, width: 240, alignItems: 'flex-end' }}>
+          <Animated.View
+            style={[
+              {
+                backgroundColor: palette.paper,
+                borderWidth: line.width,
+                borderColor: palette.ink,
+                borderRadius: radius.ticket * 2,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                transformOrigin: 'bottom right',
+              },
+              bubbleStyle,
+            ]}>
+            <Hand color={color} size={15}>
+              {says}
+            </Hand>
+          </Animated.View>
+        </View>
       )}
     </View>
   );
