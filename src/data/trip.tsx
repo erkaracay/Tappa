@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from 'react';
 import type { PersonId } from '@/theme/tokens';
 import { ensureTrip, getDays, getSetting, getTrip, setSetting, useLive, type Day, type Trip } from './repo';
 import { migrate } from './schema';
+import { SyncProvider } from './useSync';
 
 type TripCtx = {
   trip: Trip;
@@ -43,7 +44,9 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
         await migrate(db);
         await ensureTrip(db);
       }}>
-      <TripLoader>{children}</TripLoader>
+      <TripLoader>
+        <SyncProvider>{children}</SyncProvider>
+      </TripLoader>
     </SQLiteProvider>
   );
 }

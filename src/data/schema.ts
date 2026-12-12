@@ -105,6 +105,11 @@ const migrations: string[] = [
     fetched_at TEXT NOT NULL
   );
   `,
+  // 4: sync bookkeeping for ticket files.
+  `
+  ALTER TABLE ticket_files ADD COLUMN updated_at TEXT;
+  UPDATE ticket_files SET updated_at = created_at;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase) {

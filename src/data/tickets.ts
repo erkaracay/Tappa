@@ -60,7 +60,7 @@ export async function getTicket(db: SQLiteDatabase, id: string) {
   const t = await db.getFirstAsync<Ticket>(`SELECT ${COLS} FROM tickets WHERE id = ?`, id);
   if (!t) return null;
   const files = await db.getAllAsync<TicketFile>(
-    'SELECT id, ticket_id, uri, name, mime FROM ticket_files WHERE ticket_id = ? AND deleted = 0 ORDER BY created_at',
+    "SELECT id, ticket_id, uri, name, mime FROM ticket_files WHERE ticket_id = ? AND deleted = 0 AND uri != '' ORDER BY created_at",
     id,
   );
   return { ...t, files };
@@ -131,18 +131,19 @@ export async function deleteTicket(db: SQLiteDatabase, id: string) {
 
 export async function addTicketFile(db: SQLiteDatabase, ticketId: string, f: { uri: string; name: string; mime: string }) {
   await db.runAsync(
-    'INSERT INTO ticket_files (id, ticket_id, uri, name, mime, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO ticket_files (id, ticket_id, uri, name, mime, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     randomUUID(),
     ticketId,
     f.uri,
     f.name,
     f.mime,
     now(),
+    now(),
   );
   notifyChange();
 }
 
 export async function removeTicketFile(db: SQLiteDatabase, id: string) {
-  await db.runAsync('UPDATE ticket_files SET deleted = 1 WHERE id = ?', id);
+  await db.runAsync('UPDATE ticket_files SET deleted = 1, updated_at = ? WHERE id = ?', now(), id);
   notifyChange();
 }

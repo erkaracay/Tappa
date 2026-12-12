@@ -42,6 +42,7 @@ export default function RootLayout() {
             <Stack.Screen name="yerler" />
             <Stack.Screen name="yer/[id]" options={{ presentation: 'modal' }} />
             <Stack.Screen name="gezi" />
+            <Stack.Screen name="katil" />
             <Stack.Screen name="cuzdan" />
             <Stack.Screen name="bilet/[id]" />
             <Stack.Screen name="bilet-duzenle/[id]" options={{ presentation: 'modal' }} />

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { Button } from '@/components/Button';
 import { Limon } from '@/components/Decor';
 import { Press } from '@/components/Press';
 import { Screen } from '@/components/Screen';
@@ -55,6 +56,9 @@ export default function Who() {
             </View>
           </Press>
         ))}
+      </View>
+      <View style={{ marginHorizontal: space.lg, marginTop: 28 }}>
+        <Button label="Kodum var, geziye katıl" variant="dashed" display={false} height={48} onPress={() => router.push('/katil')} />
       </View>
     </Screen>
   );

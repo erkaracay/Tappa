@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
  * Ticket files live in the app's own documents folder, so they open with no
  * internet and survive the picker's temporary copies being cleaned up.
  */
-function ticketDir() {
+export function ticketDir() {
   const dir = new Directory(Paths.document, 'tickets');
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   return dir;
