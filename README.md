@@ -1,0 +1,46 @@
+# Tappa
+
+Erkin ve Ezgi'nin İtalya gezisi (Roma, Floransa, Venedik) için gezi defteri. Gidilecek yerler, gün planı, biletler ve rezervasyonlar tek yerde; internet olmadan da açılır. Bilet satmaz, sadece alınmış biletleri saklar.
+
+## Telefonda denemek (Expo Go)
+
+1. Telefona **Expo Go** uygulamasını indir (App Store / Google Play).
+2. Bilgisayarda Node.js 20 veya üstü olsun. Sonra:
+
+   ```bash
+   git clone https://github.com/erkaracay/tappa.git
+   cd tappa
+   npm install
+   npx expo start
+   ```
+
+3. Terminalde çıkan QR kodu iPhone'da Kamera ile, Android'de Expo Go içinden okut.
+   Telefon ile bilgisayar aynı Wi-Fi'da değilse `npx expo start --tunnel` kullan.
+
+## Komutlar
+
+```bash
+npx expo start        # geliştirme sunucusu
+npm run lint          # ESLint
+npm run typecheck     # TypeScript
+npx expo install <p>  # paket ekleme (npm install yerine, SDK uyumlu sürüm seçer)
+```
+
+## Yapı
+
+```
+src/
+  app/          Ekranlar (Expo Router). index = Bugün, gun = gün planı, bilet = bilet
+  components/   Bilet parçaları: Ticket, Perforation, TearStub, Coupon, Scribble, DayRail, Drawer, Button
+  theme/        Tasarım dili: tokens.ts (renk, font, boşluk) ve Text.tsx (Display, Body, Label, Hand)
+  data/         Şimdilik örnek veri ve bellek içi store. Sonraki adımda expo-sqlite gelecek.
+```
+
+## Tasarım dili
+
+- Düzen: "Bilet koçanı". Her şey bilet, kupon ve koçan gibi; delikli çizgiler, yarım daire çentikler.
+- Palet (P19): zemin `#D6E0E8`, kağıt `#FFFDF6`, mürekkep `#1E1A1C`, lacivert `#1F4E79`, mercan `#C8432F`, tereyağı sarısı `#F2D56B`. Palet ileride değişebilir, o yüzden bileşenlerde ham renk kodu yok, hepsi `src/theme/tokens.ts` içinden.
+- Fontlar: Big Shoulders Display (başlık, saat, bilet), Barlow (metin), Mali (el yazısı notlar).
+- İki kişi, iki renk: Erkin lacivert, Ezgi mercan. Notlar ve "gezildi" çizgisi yazanın renginde.
+- "Gezildi" işareti damga değil: yerin adının üstünden keçeli kalem çizgisi geçer.
+- Alt sekme çubuğu yok. Üstte gün rayı, altta Biletler / Yerler çekmecesi.
