@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { BackLink, Chip, Field } from '@/components/Form';
@@ -106,7 +106,7 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <>
       <Screen>
         <View style={{ paddingHorizontal: space.lg, gap: 18 }}>
           <View>
@@ -253,6 +253,6 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
           </Body>
         </View>
       </Screen>
-    </KeyboardAvoidingView>
+    </>
   );
 }

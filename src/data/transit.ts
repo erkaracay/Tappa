@@ -62,19 +62,25 @@ type State = {
  * else from the phone's location once the user allows it. The last answer is
  * cached, so it still shows offline.
  */
+/** A point to start from: a stop or the stay. `placeId` lets Maps match it exactly. */
+export type Start = { name: string; at: LatLng; placeId?: string | null };
+
 export function useTransit(
   db: SQLiteDatabase,
   to: LatLng | null,
-  prev: { name: string; at: LatLng } | null,
+  prev: Start | null,
   arriveBy?: string,
-  stay?: { name: string; at: LatLng } | null,
+  stay?: Start | null,
 ) {
   const [here, setHere] = useState<LatLng | null>(null);
   const [state, setState] = useState<State>({ route: null, fromLabel: null, loading: false, error: null, stale: false, needsLocation: false, far: false });
   // Start from the previous stop; else from here if in the city; else from the stay.
   const hereNear = here && to ? km(here, to) <= NEAR_KM : false;
-  const start = prev ?? (here && hereNear ? { name: 'Konumun', at: here } : (stay ?? null));
-  const far = !prev && !!here && !hereNear && !stay;
+  // Two stops in different cities (or countries) are not a city ride.
+  const gapKm = prev && to ? km(prev.at, to) : 0;
+  const gap = gapKm > NEAR_KM ? { from: prev!.name, km: Math.round(gapKm) } : null;
+  const start = gap ? null : (prev ?? (here && hereNear ? { name: 'Konumun', at: here } : (stay ?? null)));
+  const far = !gap && !prev && !!here && !hereNear && !stay;
   const from = start?.at ?? null;
   const fromLabel = start?.name ?? null;
 
@@ -105,7 +111,7 @@ export function useTransit(
     let alive = true;
     if (!to || !hasMapsKey()) return;
     // Far away or no start yet: nothing to ask Google (see the return below).
-    if (far || !from) return;
+    if (gap || far || !from) return;
     const key = `${fromKey}>${toKey}|${arriveBy ?? 'now'}`;
     (async () => {
       const cached = await readRouteCache<TransitRoute>(db, key);
@@ -125,7 +131,7 @@ export function useTransit(
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromKey, toKey, arriveBy, fromLabel, far]);
+  }, [fromKey, toKey, arriveBy, fromLabel, far, !!gap]);
 
   const askLocation = useCallback(async () => {
     const p = await Location.requestForegroundPermissionsAsync();
@@ -135,8 +141,9 @@ export function useTransit(
   }, []);
 
   // The start to hand to Google Maps; none means "from where I am", which Maps does itself.
-  const origin = start && start.name !== 'Konumun' ? start.at : null;
-  if (far) return { ...state, route: null, loading: false, error: null, far: true, needsLocation: false, origin, askLocation };
-  if (!from) return { ...state, route: null, loading: false, error: null, far: false, needsLocation: true, origin, askLocation };
-  return { ...state, origin, askLocation };
+  const origin: Start | null = start && start.name !== 'Konumun' ? start : null;
+  if (gap) return { ...state, route: null, loading: false, error: null, far: false, needsLocation: false, gap, origin: null, askLocation };
+  if (far) return { ...state, route: null, loading: false, error: null, far: true, needsLocation: false, gap: null, origin, askLocation };
+  if (!from) return { ...state, route: null, loading: false, error: null, far: false, needsLocation: true, gap: null, origin, askLocation };
+  return { ...state, gap: null, origin, askLocation };
 }

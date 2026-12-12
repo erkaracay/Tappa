@@ -201,7 +201,13 @@ function NextStop({
   onVisited: () => void;
 }) {
   const route = useStopRoute(place, prev, arriveBy, stay);
-  const origin = route.origin ? `&origin=${route.origin.lat},${route.origin.lng}` : '';
+  // Same start as our route. Maps falls back to "Your location" when there is no origin.
+  const o = route.origin;
+  const origin = o
+    ? o.placeId
+      ? `&origin=${encodeURIComponent(o.name)}&origin_place_id=${o.placeId}`
+      : `&origin=${o.at.lat},${o.at.lng}`
+    : '';
   return (
     <Ticket style={{ marginTop: space.md }}>
       <TicketHeader title="Sıradaki durak" right={place.time ? undefined : 'Saat yok'} />
