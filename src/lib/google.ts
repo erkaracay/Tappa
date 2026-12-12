@@ -1,0 +1,119 @@
+/**
+ * Google Places (New) and Routes API over plain HTTPS.
+ * The key comes from EXPO_PUBLIC_GOOGLE_MAPS_KEY (.env.local, never committed).
+ * Restrict the key to these APIs in Google Cloud: it ships inside the app.
+ */
+
+const KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY ?? '';
+
+export const hasMapsKey = () => KEY.length > 0;
+
+export type LatLng = { lat: number; lng: number };
+
+/** Rough city centres, to bias place search. */
+export const CITY_CENTER: Record<string, LatLng> = {
+  Roma: { lat: 41.9028, lng: 12.4964 },
+  Floransa: { lat: 43.7696, lng: 11.2558 },
+  Venedik: { lat: 45.4408, lng: 12.3155 },
+};
+
+export type FoundPlace = { id: string; name: string; address: string; lat: number; lng: number };
+
+export async function searchPlaces(query: string, city: string): Promise<FoundPlace[]> {
+  const c = CITY_CENTER[city];
+  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': KEY,
+      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location',
+    },
+    body: JSON.stringify({
+      textQuery: query,
+      languageCode: 'tr',
+      pageSize: 5,
+      ...(c ? { locationBias: { circle: { center: { latitude: c.lat, longitude: c.lng }, radius: 15000 } } } : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(`Places ${res.status}`);
+  const json = (await res.json()) as {
+    places?: { id: string; displayName?: { text: string }; formattedAddress?: string; location: { latitude: number; longitude: number } }[];
+  };
+  return (json.places ?? []).map((p) => ({
+    id: p.id,
+    name: p.displayName?.text ?? query,
+    address: p.formattedAddress ?? '',
+    lat: p.location.latitude,
+    lng: p.location.longitude,
+  }));
+}
+
+export type TransitLeg =
+  | { mode: 'walk'; minutes: number }
+  | { mode: 'transit'; minutes: number; line: string; vehicle: string; stops: number; from: string; to: string; departs?: string; headsign?: string };
+
+export type TransitRoute = { minutes: number; legs: TransitLeg[] };
+
+const secs = (d?: string) => (d ? Number(d.replace('s', '')) : 0);
+const mins = (s: number) => Math.max(1, Math.round(s / 60));
+
+type ApiStep = {
+  travelMode?: string;
+  staticDuration?: string;
+  transitDetails?: {
+    stopDetails?: { departureStop?: { name?: string }; arrivalStop?: { name?: string }; departureTime?: string };
+    localizedValues?: { departureTime?: { time?: { text?: string } } };
+    headsign?: string;
+    stopCount?: number;
+    transitLine?: { name?: string; nameShort?: string; vehicle?: { type?: string; name?: { text?: string } } };
+  };
+};
+
+/**
+ * Public transport between two points. With `arriveBy` (ISO) Google plans to
+ * arrive by then; otherwise it leaves now. Consecutive walking steps merge.
+ */
+export async function transitRoute(from: LatLng, to: LatLng, arriveBy?: string): Promise<TransitRoute | null> {
+  const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': KEY,
+      'X-Goog-FieldMask': 'routes.duration,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails',
+    },
+    body: JSON.stringify({
+      origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
+      destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
+      travelMode: 'TRANSIT',
+      languageCode: 'tr',
+      ...(arriveBy ? { arrivalTime: arriveBy } : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(`Routes ${res.status}`);
+  const json = (await res.json()) as { routes?: { duration?: string; legs?: { steps?: ApiStep[] }[] }[] };
+  const r = json.routes?.[0];
+  if (!r) return null;
+  const legs: TransitLeg[] = [];
+  for (const step of r.legs?.flatMap((l) => l.steps ?? []) ?? []) {
+    const s = secs(step.staticDuration);
+    if (step.travelMode === 'TRANSIT' && step.transitDetails) {
+      const t = step.transitDetails;
+      legs.push({
+        mode: 'transit',
+        minutes: mins(s),
+        line: t.transitLine?.nameShort || t.transitLine?.name || '',
+        vehicle: t.transitLine?.vehicle?.name?.text ?? '',
+        stops: t.stopCount ?? 0,
+        from: t.stopDetails?.departureStop?.name ?? '',
+        to: t.stopDetails?.arrivalStop?.name ?? '',
+        departs: t.localizedValues?.departureTime?.time?.text,
+        headsign: t.headsign,
+      });
+    } else {
+      const last = legs[legs.length - 1];
+      if (last?.mode === 'walk') last.minutes += mins(s);
+      else legs.push({ mode: 'walk', minutes: mins(s) });
+    }
+  }
+  return { minutes: mins(secs(r.duration)), legs: legs.filter((l) => l.mode === 'transit' || l.minutes > 0) };
+}

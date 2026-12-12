@@ -17,6 +17,15 @@ Erkin ve Ezgi'nin İtalya gezisi (Roma, Floransa, Venedik) için gezi defteri. G
 3. Terminalde çıkan QR kodu iPhone'da Kamera ile, Android'de Expo Go içinden okut.
    Telefon ile bilgisayar aynı Wi-Fi'da değilse `npx expo start --tunnel` kullan.
 
+## Anahtarlar
+
+`.env.example` dosyasını `.env.local` olarak kopyalayıp doldur. `.env.local` git'e girmez.
+
+- `EXPO_PUBLIC_GOOGLE_MAPS_KEY`: Places API (New) ve Routes API açık bir Google Cloud anahtarı. Uygulamanın içine gömüldüğü için Google Cloud'da sadece bu API'lerle kısıtla ve günlük kota koy.
+- `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_KEY`: ortak düzenleme için (publishable key, service role değil).
+
+Anahtar yoksa uygulama yine çalışır, sadece haritada bulma ve toplu taşıma süreleri görünmez.
+
 ## Komutlar
 
 ```bash

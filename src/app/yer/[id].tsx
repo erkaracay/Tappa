@@ -18,11 +18,13 @@ import {
   toggleVisited,
   updatePlace,
   useLive,
+  type GeoInput,
   type PlaceWithNotes,
 } from '@/data/repo';
 import { useDb, useTrip } from '@/data/trip';
+import { hasMapsKey, searchPlaces, type FoundPlace } from '@/lib/google';
 import { Body, Display, Hand, Label } from '@/theme/Text';
-import { palette, people, space, type PersonId } from '@/theme/tokens';
+import { fonts, palette, people, radius, space, type PersonId } from '@/theme/tokens';
 
 /** Add or edit a place. id = "yeni" for a new one (params: city, day). */
 export default function PlaceEdit() {
@@ -44,7 +46,29 @@ function Form({ existing, initialCity, initialDay }: { existing: PlaceWithNotes 
   const [time, setTime] = useState(existing?.time ?? '');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [geo, setGeo] = useState<GeoInput>(
+    existing?.lat != null && existing.lng != null
+      ? { lat: existing.lat, lng: existing.lng, address: existing.address, google_place_id: existing.google_place_id }
+      : null,
+  );
+  const [found, setFound] = useState<FoundPlace[] | null>(null);
+  const [searching, setSearching] = useState(false);
   if (!me) return null;
+
+  const find = async () => {
+    if (!name.trim()) return setError('Önce yerin adını yaz.');
+    setError(null);
+    setSearching(true);
+    try {
+      const r = await searchPlaces(`${name.trim()}, ${city}`, city);
+      setFound(r);
+      if (!r.length) setError('Haritada bulunamadı. Adı farklı yazmayı dene.');
+    } catch {
+      setError('Haritaya ulaşılamadı. İnternet var mı?');
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const cityDays = days.filter((d) => d.city === city);
   const color = people[me].color;
@@ -53,7 +77,7 @@ function Form({ existing, initialCity, initialDay }: { existing: PlaceWithNotes 
     if (!name.trim()) return setError('Bir isim yaz.');
     const t = dayId && time.trim() ? normalizeTime(time) : null;
     if (dayId && time.trim() && !t) return setError('Saati 09:30 gibi yaz.');
-    const input = { name, city, day_id: dayId, time: t };
+    const input = { name, city, day_id: dayId, time: t, geo };
     if (existing) {
       await updatePlace(db, existing.id, input);
       if (note.trim()) await addNote(db, existing.id, me, note);
@@ -74,7 +98,44 @@ function Form({ existing, initialCity, initialDay }: { existing: PlaceWithNotes 
             </Display>
           </View>
 
-          <Field label="Yerin adı" big value={name} onChangeText={setName} placeholder="Colosseo" autoFocus={!existing} returnKeyType="done" />
+          <View style={{ gap: 8 }}>
+            <Field label="Yerin adı" big value={name} onChangeText={setName} placeholder="Colosseo" autoFocus={!existing} returnKeyType="done" />
+            {hasMapsKey() && (
+              <>
+                {geo ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Icon name="pin" size={18} color={palette.navy} />
+                    <Body size={13} style={{ flex: 1 }} numberOfLines={2}>
+                      {geo.address ?? 'Konum kayıtlı'}
+                    </Body>
+                    <Press onPress={() => setGeo(null)} accessibilityLabel="Konumu kaldır" style={{ height: 44, justifyContent: 'center', paddingHorizontal: 6 }}>
+                      <Body size={13} color={palette.coralDeep} style={{ fontFamily: fonts.bodyBold }}>
+                        Kaldır
+                      </Body>
+                    </Press>
+                  </View>
+                ) : (
+                  <Button label={searching ? 'Aranıyor' : 'Haritada bul'} icon="pin" variant="dashed" display={false} height={44} onPress={find} />
+                )}
+                {found && !geo && found.map((f) => (
+                  <Press
+                    key={f.id}
+                    onPress={() => {
+                      setGeo({ lat: f.lat, lng: f.lng, address: f.address, google_place_id: f.id });
+                      setFound(null);
+                      if (!existing) setName(f.name);
+                    }}
+                    accessibilityLabel={`${f.name}, ${f.address}`}
+                    style={{ backgroundColor: palette.paper, borderRadius: radius.button, padding: 10, gap: 2 }}>
+                    <Body style={{ fontFamily: fonts.bodyBold }}>{f.name}</Body>
+                    <Body size={13} color={palette.inkSoft} numberOfLines={1}>
+                      {f.address}
+                    </Body>
+                  </Press>
+                ))}
+              </>
+            )}
+          </View>
 
           <View style={{ gap: 6 }}>
             <Label>Şehir</Label>

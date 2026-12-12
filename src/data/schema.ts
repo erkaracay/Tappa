@@ -92,6 +92,19 @@ const migrations: string[] = [
   );
   CREATE INDEX ticket_files_ticket ON ticket_files(ticket_id);
   `,
+  // 3: map location of places, and the last transit answer per leg so it
+  // still shows with no internet.
+  `
+  ALTER TABLE places ADD COLUMN lat REAL;
+  ALTER TABLE places ADD COLUMN lng REAL;
+  ALTER TABLE places ADD COLUMN address TEXT;
+  ALTER TABLE places ADD COLUMN google_place_id TEXT;
+  CREATE TABLE route_cache (
+    key TEXT PRIMARY KEY NOT NULL,
+    json TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase) {

@@ -12,7 +12,9 @@ import { Press } from '@/components/Press';
 import { Scribble } from '@/components/Scribble';
 import { Screen } from '@/components/Screen';
 import { Perforation, Ticket, TicketBody, TicketHeader } from '@/components/Ticket';
-import { cityDayNo, longDate, railLabel, todayIndex } from '@/data/dates';
+import { cityDayNo, dayDate, longDate, railLabel, todayIndex } from '@/data/dates';
+import { italyTime } from '@/data/transit';
+import { TransitInfo } from '@/components/TransitInfo';
 import { getDayPlaces, toggleVisited, useLive, type PlaceWithNotes } from '@/data/repo';
 import { getTickets, TICKET_KINDS, type Ticket as TicketRow } from '@/data/tickets';
 import { kindLook } from '@/components/TicketLook';
@@ -76,7 +78,14 @@ export default function Today() {
       </View>
 
       {next ? (
-        <NextStop place={next} me={me} ticketId={ticketFor(next.id)?.id} onVisited={() => toggle(next)} />
+        <NextStop
+          place={next}
+          prev={places.slice(0, places.indexOf(next)).reverse().find((p) => p.lat != null) ?? null}
+          arriveBy={italyTime(dayDate(trip.start_date, day.idx), next.time)}
+          me={me}
+          ticketId={ticketFor(next.id)?.id}
+          onVisited={() => toggle(next)}
+        />
       ) : (
         <Ticket style={{ marginTop: space.md }}>
           <TicketHeader title={places.length ? 'Gün bitti' : 'Boş gün'} />
@@ -165,7 +174,21 @@ function DayTicket({ t }: { t: TicketRow }) {
   );
 }
 
-function NextStop({ place, me, ticketId, onVisited }: { place: PlaceWithNotes; me: PersonId; ticketId?: string; onVisited: () => void }) {
+function NextStop({
+  place,
+  prev,
+  arriveBy,
+  me,
+  ticketId,
+  onVisited,
+}: {
+  place: PlaceWithNotes;
+  prev: PlaceWithNotes | null;
+  arriveBy?: string;
+  me: PersonId;
+  ticketId?: string;
+  onVisited: () => void;
+}) {
   return (
     <Ticket style={{ marginTop: space.md }}>
       <TicketHeader title="Sıradaki durak" right={place.time ? undefined : 'Saat yok'} />
@@ -190,6 +213,9 @@ function NextStop({ place, me, ticketId, onVisited }: { place: PlaceWithNotes; m
           </View>
         </TicketBody>
       </Press>
+      <TicketBody style={{ paddingTop: 0 }}>
+        <TransitInfo place={place} prev={prev} arriveBy={arriveBy} />
+      </TicketBody>
       <Perforation />
       <TicketBody roundBottom style={{ flexDirection: 'row', gap: 10, paddingBottom: 14 }}>
         <Button
@@ -198,7 +224,7 @@ function NextStop({ place, me, ticketId, onVisited }: { place: PlaceWithNotes; m
           flex={1.2}
           onPress={() =>
             Linking.openURL(
-              `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${place.name}, ${place.city}`)}&travelmode=transit`,
+              `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${place.name}, ${place.city}`)}${place.google_place_id ? `&destination_place_id=${place.google_place_id}` : ''}&travelmode=transit`,
             )
           }
         />
