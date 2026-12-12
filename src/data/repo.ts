@@ -40,6 +40,10 @@ export type Place = {
   visited_by: PersonId | null;
   visited_at: string | null;
   created_by: PersonId;
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
+  google_place_id: string | null;
 };
 export type NoteRow = { id: string; place_id: string; by: PersonId; text: string };
 export type PlaceWithNotes = Place & { notes: NoteRow[] };
@@ -88,7 +92,7 @@ async function attachNotes(db: SQLiteDatabase, places: Place[]): Promise<PlaceWi
   return places.map((p) => ({ ...p, notes: notes.filter((n) => n.place_id === p.id) }));
 }
 
-const PLACE_COLS = 'id, trip_id, name, city, day_id, time, sort, visited_by, visited_at, created_by';
+const PLACE_COLS = 'id, trip_id, name, city, day_id, time, sort, visited_by, visited_at, created_by, lat, lng, address, google_place_id';
 
 /** Stops of a day: timed ones by time, untimed after, by manual order. */
 export async function getDayPlaces(db: SQLiteDatabase, dayId: string) {
@@ -165,13 +169,28 @@ export async function setCityDays(db: SQLiteDatabase, tripId: string, city: stri
   changed();
 }
 
+export type GeoInput = { lat: number; lng: number; address: string | null; google_place_id: string | null } | null;
+
 export type PlaceInput = {
   name: string;
   city: string;
   day_id: string | null;
   time: string | null;
   note?: string;
+  geo?: GeoInput;
 };
+
+async function setGeo(db: SQLiteDatabase, id: string, geo: GeoInput | undefined) {
+  if (geo === undefined) return;
+  await db.runAsync(
+    'UPDATE places SET lat = ?, lng = ?, address = ?, google_place_id = ? WHERE id = ?',
+    geo?.lat ?? null,
+    geo?.lng ?? null,
+    geo?.address ?? null,
+    geo?.google_place_id ?? null,
+    id,
+  );
+}
 
 export async function addPlace(db: SQLiteDatabase, tripId: string, by: PersonId, input: PlaceInput) {
   const id = randomUUID();
@@ -191,6 +210,7 @@ export async function addPlace(db: SQLiteDatabase, tripId: string, by: PersonId,
       ts,
       ts,
     );
+    await setGeo(db, id, input.geo);
     if (input.note?.trim()) {
       await db.runAsync('INSERT INTO notes (id, place_id, by, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', randomUUID(), id, by, input.note.trim(), ts, ts);
     }
@@ -200,6 +220,7 @@ export async function addPlace(db: SQLiteDatabase, tripId: string, by: PersonId,
 }
 
 export async function updatePlace(db: SQLiteDatabase, id: string, input: Omit<PlaceInput, 'note'>) {
+  await setGeo(db, id, input.geo);
   await db.runAsync(
     'UPDATE places SET name = ?, city = ?, day_id = ?, time = ?, updated_at = ? WHERE id = ?',
     input.name.trim(),
@@ -260,4 +281,19 @@ export function useLive<T>(read: () => Promise<T>, deps: unknown[]): T | undefin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, ...deps]);
   return data;
+}
+
+// ---------- route cache ----------
+export async function readRouteCache<T>(db: SQLiteDatabase, key: string) {
+  const r = await db.getFirstAsync<{ json: string; fetched_at: string }>('SELECT json, fetched_at FROM route_cache WHERE key = ?', key);
+  return r ? { value: JSON.parse(r.json) as T, fetchedAt: r.fetched_at } : null;
+}
+
+export async function writeRouteCache(db: SQLiteDatabase, key: string, value: unknown) {
+  await db.runAsync(
+    'INSERT INTO route_cache (key, json, fetched_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, fetched_at = excluded.fetched_at',
+    key,
+    JSON.stringify(value),
+    now(),
+  );
 }
