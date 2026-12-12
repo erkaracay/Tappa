@@ -10,8 +10,8 @@ import { Screen } from '@/components/Screen';
 import { cityDayNo, dayDate, normalizeTime } from '@/data/dates';
 import {
   addNote,
+  citiesOf,
   addPlace,
-  CITIES,
   deleteNote,
   deletePlace,
   getPlace,
@@ -41,7 +41,8 @@ function Form({ existing, initialCity, initialDay }: { existing: PlaceWithNotes 
   const db = useDb();
   const { trip, days, me } = useTrip();
   const [name, setName] = useState(existing?.name ?? '');
-  const [city, setCity] = useState(existing?.city ?? initialCity ?? CITIES[0]);
+  const [city, setCity] = useState(existing?.city ?? initialCity ?? days[0].city);
+  const cities = [...new Set([...citiesOf(days), ...(existing ? [existing.city] : [])])];
   const [dayId, setDayId] = useState<string | null>(existing ? existing.day_id : initialDay);
   const [time, setTime] = useState(existing?.time ?? '');
   const [note, setNote] = useState('');
@@ -93,7 +94,7 @@ function Form({ existing, initialCity, initialDay }: { existing: PlaceWithNotes 
         <View style={{ paddingHorizontal: space.lg, gap: 18 }}>
           <View>
             <BackLink label="Vazgeç" />
-            <Display size={44} style={{ lineHeight: 44 }} accessibilityRole="header">
+            <Display size={44} accessibilityRole="header">
               {existing ? 'Yeri düzenle' : 'Yeni yer'}
             </Display>
           </View>
@@ -139,8 +140,8 @@ function Form({ existing, initialCity, initialDay }: { existing: PlaceWithNotes 
 
           <View style={{ gap: 6 }}>
             <Label>Şehir</Label>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {CITIES.map((c) => (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {cities.map((c) => (
                 <Chip
                   key={c}
                   label={c}

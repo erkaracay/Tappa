@@ -6,13 +6,13 @@ import { Limon } from '@/components/Decor';
 import { Press } from '@/components/Press';
 import { Screen } from '@/components/Screen';
 import { Perforation } from '@/components/Ticket';
-import { useTrip } from '@/data/trip';
+import { useTripState } from '@/data/trip';
 import { Body, Display, Hand } from '@/theme/Text';
 import { palette, people, radius, space, type PersonId } from '@/theme/tokens';
 
 /** First launch: whose phone is this? Sets the pen colour. */
 export default function Who() {
-  const { setMe } = useTrip();
+  const { setMe } = useTripState();
   const pick = async (p: PersonId) => {
     await setMe(p);
     router.replace('/');
@@ -21,7 +21,7 @@ export default function Who() {
     <Screen>
       <View style={{ paddingHorizontal: space.lg, paddingTop: 40, alignItems: 'flex-start' }}>
         <Limon size={56} />
-        <Display size={60} style={{ lineHeight: 58, marginTop: 12 }} accessibilityRole="header">
+        <Display size={60} accessibilityRole="header">
           Bu telefon kimin?
         </Display>
         <Body style={{ marginTop: 8 }}>Notların ve çizgilerin senin renginde olacak.</Body>

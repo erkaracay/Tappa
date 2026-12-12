@@ -26,7 +26,7 @@ function make(base: TextStyle, transform?: (s: string) => string) {
 
 /** Big condensed ticket type. Uppercases Turkish correctly. */
 export const Display = make(
-  { fontFamily: fonts.display, fontSize: 27, lineHeight: 27, color: palette.ink, letterSpacing: 0.3 },
+  { fontFamily: fonts.display, fontSize: 27, lineHeight: 33, color: palette.ink, letterSpacing: 0.3 },
   upperTr,
 );
 

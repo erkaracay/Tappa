@@ -1,22 +1,55 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
+import { Alert, Platform, Share, View } from 'react-native';
 
 import { Button } from '@/components/Button';
-import { BackLink, Chip, StepButton } from '@/components/Form';
+import { BackLink, Chip, Field, StepButton } from '@/components/Form';
 import { Screen } from '@/components/Screen';
 import { Perforation, Ticket, TicketBody, TicketHeader } from '@/components/Ticket';
 import { dayDate, parseDate, shortDate, toIso } from '@/data/dates';
-import { CITIES, setCityDays, setStartDate } from '@/data/repo';
-import { useDb, useTrip } from '@/data/trip';
+import { citiesOf, removeTripLocally, renameTrip, setCityDays, setStartDate } from '@/data/repo';
+import { useDb, useTrip, useTripState } from '@/data/trip';
 import { useSync } from '@/data/useSync';
 import { Body, Display, Hand, Label } from '@/theme/Text';
 import { palette, people, space, type PersonId } from '@/theme/tokens';
 
-/** Trip settings: start date, days per city, whose phone this is. */
-export default function TripSettings() {
+/** Trip settings: name, start date, cities and days, sharing, whose phone this is. */
+export default function TripSettingsScreen() {
+  const { trip } = useTripState();
+  // The trip can disappear under this screen when it is removed.
+  if (!trip) return null;
+  return <TripSettings key={trip.id} />;
+}
+
+function TripSettings() {
   const db = useDb();
   const { trip, days, me, setMe } = useTrip();
+  const cities = citiesOf(days);
+  const [name, setName] = useState(trip.name);
+  const [newCity, setNewCity] = useState('');
+
+  const addCity = () => {
+    const c = newCity.trim();
+    if (!c) return;
+    setNewCity('');
+    if (!cities.some((x) => x.toLocaleLowerCase('tr') === c.toLocaleLowerCase('tr'))) setCityDays(db, trip.id, c, 1);
+  };
+
+  const remove = () => {
+    const go = async () => {
+      await removeTripLocally(db, trip.id);
+      router.dismissTo('/geziler');
+    };
+    const msg = 'Gezi bu telefondan silinir. Ortaksa diğer telefonda kalır.';
+    if (Platform.OS === 'web') {
+      go();
+      return;
+    }
+    Alert.alert(`${trip.name} silinsin mi?`, msg, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Sil', style: 'destructive', onPress: go },
+    ]);
+  };
   const start = trip.start_date ? parseDate(trip.start_date) : null;
   const end = dayDate(trip.start_date, days.length - 1);
 
@@ -29,10 +62,23 @@ export default function TripSettings() {
   return (
     <Screen>
       <View style={{ paddingHorizontal: space.lg }}>
-        <BackLink label="Bugün" />
-        <Display size={50} style={{ lineHeight: 50 }} accessibilityRole="header">
-          Gezi
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <BackLink label="Bugün" />
+          <Button label="Tüm geziler" iconAfter="arrow" variant="dashed" display={false} height={40} onPress={() => router.push('/geziler')} />
+        </View>
+        <Display size={50} accessibilityRole="header" numberOfLines={2}>
+          {trip.name}
         </Display>
+        <View style={{ marginTop: space.md }}>
+          <Field
+            label="Gezinin adı"
+            value={name}
+            onChangeText={setName}
+            onEndEditing={() => name.trim() && name.trim() !== trip.name && renameTrip(db, trip.id, name)}
+            onBlur={() => name.trim() && name.trim() !== trip.name && renameTrip(db, trip.id, name)}
+            returnKeyType="done"
+          />
+        </View>
       </View>
 
       <Ticket style={{ marginTop: space.lg }}>
@@ -67,14 +113,20 @@ export default function TripSettings() {
         <Perforation />
         <TicketBody roundBottom style={{ gap: 10, paddingBottom: 16 }}>
           <Label>Şehirler ve gün sayısı</Label>
-          {CITIES.map((c) => {
+          {cities.map((c) => {
             const n = days.filter((d) => d.city === c).length;
+            const last = n <= 1 && cities.length > 1;
             return (
               <View key={c} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Display size={30} style={{ flex: 1 }}>
                   {c}
                 </Display>
-                <StepButton icon="minus" label={`${c} bir gün az`} disabled={n <= 1} onPress={() => setCityDays(db, trip.id, c, n - 1)} />
+                <StepButton
+                  icon={last ? 'trash' : 'minus'}
+                  label={last ? `${c} şehrini çıkar` : `${c} bir gün az`}
+                  disabled={n <= 1 && cities.length === 1}
+                  onPress={() => setCityDays(db, trip.id, c, n - 1)}
+                />
                 <Display size={30} style={{ width: 30, textAlign: 'center' }}>
                   {String(n)}
                 </Display>
@@ -82,6 +134,12 @@ export default function TripSettings() {
               </View>
             );
           })}
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}>
+              <Field label="Şehir ekle" value={newCity} onChangeText={setNewCity} placeholder="Napoli" onSubmitEditing={addCity} returnKeyType="done" />
+            </View>
+            <StepButton icon="plus" label="Şehri ekle" disabled={!newCity.trim()} onPress={addCity} />
+          </View>
           <Body size={13} color={palette.inkSoft}>
             Bir gün silinirse o güne eklenen yerler istek listesine döner.
           </Body>
@@ -100,6 +158,9 @@ export default function TripSettings() {
         <View style={{ marginTop: space.lg }}>
           <Button label="Bugüne dön" variant="dashed" display={false} height={48} onPress={() => router.back()} />
         </View>
+        <View style={{ marginTop: space.md, alignItems: 'center' }}>
+          <Button label="Bu geziyi telefondan sil" icon="trash" variant="outline" display={false} height={44} onPress={remove} />
+        </View>
       </View>
     </Screen>
   );
@@ -113,7 +174,7 @@ function syncLine(lastOk: string | null) {
 
 /** Share the trip with the other phone: invite code, status, manual sync. */
 function ShareTicket() {
-  const { me } = useTrip();
+  const { me, trip } = useTrip();
   const sync = useSync();
   const [busy, setBusy] = useState(false);
   if (!me) return null;
@@ -130,7 +191,7 @@ function ShareTicket() {
         <>
           <TicketBody style={{ gap: 6, alignItems: 'center', paddingVertical: 16 }}>
             <Label>Katılma kodu</Label>
-            <Display size={60} style={{ letterSpacing: 6, lineHeight: 60 }} selectable>
+            <Display size={60} style={{ letterSpacing: 6 }} selectable>
               {sync.code}
             </Display>
             <Hand color={people[me].color} size={15}>
@@ -145,7 +206,7 @@ function ShareTicket() {
               variant="coral"
               onPress={() =>
                 Share.share({
-                  message: `Tappa'da İtalya gezimize katıl. Kod: ${sync.code}\ntappa://katil?kod=${sync.code}`,
+                  message: `Tappa'da ${trip.name} gezimize katıl. Kod: ${sync.code}\ntappa://katil?kod=${sync.code}`,
                 })
               }
             />

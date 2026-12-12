@@ -72,7 +72,7 @@ export default function TicketView() {
               {fields.map(([label, v]) => (
                 <View key={label}>
                   <Label>{label}</Label>
-                  <Body selectable style={{ fontFamily: fonts.bodyBold, fontSize: 17 }}>
+                  <Body selectable style={{ fontFamily: fonts.bodyBold, fontSize: 17, lineHeight: 22 }}>
                     {v}
                   </Body>
                 </View>

@@ -40,7 +40,7 @@ export function TicketMain({ t, compact }: { t: Ticket; compact?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       {t.time && (
-        <Display size={compact ? 48 : 64} style={{ lineHeight: compact ? 46 : 60 }}>
+        <Display size={compact ? 48 : 64}>
           {t.time}
         </Display>
       )}
@@ -54,11 +54,11 @@ export function TicketMain({ t, compact }: { t: Ticket; compact?: boolean }) {
 function End({ city, time, right, big }: { city: string; time: string | null; right?: boolean; big: number }) {
   return (
     <View style={{ alignItems: right ? 'flex-end' : 'flex-start', maxWidth: '42%' }}>
-      <Display size={big} style={{ lineHeight: big }} numberOfLines={1} adjustsFontSizeToFit>
+      <Display size={big} numberOfLines={1} adjustsFontSizeToFit>
         {city}
       </Display>
       {time ? (
-        <Display size={big * 0.75} style={{ lineHeight: big * 0.8 }}>
+        <Display size={big * 0.75}>
           {time}
         </Display>
       ) : null}
