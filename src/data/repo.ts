@@ -364,3 +364,15 @@ export async function writeRouteCache(db: SQLiteDatabase, key: string, value: un
     now(),
   );
 }
+
+/** The place of a stay (konaklama) ticket in this city that has a location, if any. */
+export async function getStay(db: SQLiteDatabase, tripId: string, city: string) {
+  const p = await db.getFirstAsync<Place>(
+    `SELECT ${PLACE_COLS.split(', ').map((c) => `p.${c}`).join(', ')} FROM tickets t JOIN places p ON p.id = t.place_id
+     WHERE t.trip_id = ? AND t.kind = 'konaklama' AND t.deleted = 0 AND p.deleted = 0 AND p.city = ? AND p.lat IS NOT NULL
+     ORDER BY t.created_at LIMIT 1`,
+    tripId,
+    city,
+  );
+  return p ? { ...p, notes: [] } : null;
+}

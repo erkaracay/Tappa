@@ -14,8 +14,8 @@ import { Screen } from '@/components/Screen';
 import { Perforation, Ticket, TicketBody, TicketHeader } from '@/components/Ticket';
 import { cityDayNo, dayDate, longDate, railLabel, todayIndex } from '@/data/dates';
 import { italyTime } from '@/data/transit';
-import { TransitInfo } from '@/components/TransitInfo';
-import { getDayPlaces, toggleVisited, useLive, type PlaceWithNotes } from '@/data/repo';
+import { TransitInfo, useStopRoute } from '@/components/TransitInfo';
+import { getDayPlaces, getStay, toggleVisited, useLive, type PlaceWithNotes } from '@/data/repo';
 import { getTickets, TICKET_KINDS, type Ticket as TicketRow } from '@/data/tickets';
 import { kindLook } from '@/components/TicketLook';
 import { useDb, useTrip, useTripState } from '@/data/trip';
@@ -37,9 +37,10 @@ function TripToday() {
   const day = days[Math.min(sel, days.length - 1)];
   const places = useLive(() => (day ? getDayPlaces(db, day.id) : Promise.resolve([])), [day?.id]);
   const allTickets = useLive(() => getTickets(db, trip.id), [trip.id]);
+  const stay = useLive(() => (day ? getStay(db, trip.id, day.city) : Promise.resolve(null)), [trip.id, day?.city]);
 
   if (!me) return null;
-  if (!day || !places || !allTickets) return null;
+  if (!day || !places || !allTickets || stay === undefined) return null;
 
   const next = places.find((p) => !p.visited_by);
   const rest = places.filter((p) => p !== next);
@@ -90,6 +91,7 @@ function TripToday() {
           prev={places.slice(0, places.indexOf(next)).reverse().find((p) => p.lat != null) ?? null}
           arriveBy={italyTime(dayDate(trip.start_date, day.idx), next.time)}
           me={me}
+          stay={stay}
           ticketId={ticketFor(next.id)?.id}
           onVisited={() => toggle(next)}
         />
@@ -185,6 +187,7 @@ function NextStop({
   place,
   prev,
   arriveBy,
+  stay,
   me,
   ticketId,
   onVisited,
@@ -192,10 +195,13 @@ function NextStop({
   place: PlaceWithNotes;
   prev: PlaceWithNotes | null;
   arriveBy?: string;
+  stay: PlaceWithNotes | null;
   me: PersonId;
   ticketId?: string;
   onVisited: () => void;
 }) {
+  const route = useStopRoute(place, prev, arriveBy, stay);
+  const origin = route.origin ? `&origin=${route.origin.lat},${route.origin.lng}` : '';
   return (
     <Ticket style={{ marginTop: space.md }}>
       <TicketHeader title="Sıradaki durak" right={place.time ? undefined : 'Saat yok'} />
@@ -221,7 +227,7 @@ function NextStop({
         </TicketBody>
       </Press>
       <TicketBody style={{ paddingTop: 0 }}>
-        <TransitInfo place={place} prev={prev} arriveBy={arriveBy} />
+        <TransitInfo place={place} t={route} arriveBy={arriveBy} color={people[me].color} />
       </TicketBody>
       <Perforation />
       <TicketBody roundBottom style={{ flexDirection: 'row', gap: 10, paddingBottom: 14 }}>
@@ -231,7 +237,7 @@ function NextStop({
           flex={1.2}
           onPress={() =>
             Linking.openURL(
-              `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${place.name}, ${place.city}`)}${place.google_place_id ? `&destination_place_id=${place.google_place_id}` : ''}&travelmode=transit`,
+              `https://www.google.com/maps/dir/?api=1${origin}&destination=${encodeURIComponent(`${place.name}, ${place.city}`)}${place.google_place_id ? `&destination_place_id=${place.google_place_id}` : ''}&travelmode=transit`,
             )
           }
         />
