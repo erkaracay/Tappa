@@ -55,6 +55,11 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
   const [files, setFiles] = useState<(TicketFile | (PickedFile & { id?: undefined }))[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<TicketFile[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Only the essentials show at first; the rest opens on demand (already open when editing a filled ticket).
+  const [more, setMore] = useState(
+    !!existing &&
+      !!(existing.time || existing.arrive_time || existing.code || existing.seat || existing.extra || existing.note || existing.place_id),
+  );
   const places = useLive(() => (dayId ? getDayPlaces(db, dayId) : Promise.resolve([])), [dayId]);
   if (!me) return null;
 
@@ -131,11 +136,28 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
           <View style={{ gap: 8 }}>
             <Label>Bilet dosyaları (PDF ya da ekran görüntüsü)</Label>
             {files.map((f, i) => (
-              <View key={f.id ?? f.uri} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: palette.paper, borderRadius: radius.button, padding: 8 }}>
+              <View
+                key={f.id ?? f.uri}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  backgroundColor: palette.paper,
+                  borderRadius: radius.button,
+                  padding: 8,
+                }}
+              >
                 {f.mime.startsWith('image/') ? (
                   <Image source={{ uri: f.uri }} style={{ width: 40, height: 52, borderRadius: 4 }} contentFit="cover" />
                 ) : (
-                  <View style={{ width: 40, height: 52, alignItems: 'center', justifyContent: 'center' }}>
+                  <View
+                    style={{
+                      width: 40,
+                      height: 52,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
                     <Icon name="file" size={26} />
                   </View>
                 )}
@@ -149,14 +171,36 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
                     setFiles((all) => all.filter((_, j) => j !== i));
                   }}
                   accessibilityLabel={`${f.name} dosyasını çıkar`}
-                  style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  style={{
+                    width: 44,
+                    height: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <Icon name="trash" size={18} color={palette.inkSoft} />
                 </Press>
               </View>
             ))}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button label="Dosya, PDF" icon="file" variant="dashed" display={false} height={48} flex={1} onPress={() => add(pickDocument)} />
-              <Button label="Fotoğraflar" icon="image" variant="dashed" display={false} height={48} flex={1} onPress={() => add(pickScreenshots)} />
+              <Button
+                label="Dosya, PDF"
+                icon="file"
+                variant="dashed"
+                display={false}
+                height={48}
+                flex={1}
+                onPress={() => add(pickDocument)}
+              />
+              <Button
+                label="Fotoğraflar"
+                icon="image"
+                variant="dashed"
+                display={false}
+                height={48}
+                flex={1}
+                onPress={() => add(pickScreenshots)}
+              />
             </View>
           </View>
 
@@ -170,27 +214,28 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
                   <Field label="Nereye" value={destination} onChangeText={setDestination} placeholder="Firenze" />
                 </View>
               </View>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Kalkış" value={time} onChangeText={setTime} placeholder="09:10" keyboardType="numbers-and-punctuation" maxLength={5} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="Varış" value={arrive} onChangeText={setArrive} placeholder="10:46" keyboardType="numbers-and-punctuation" maxLength={5} />
-                </View>
-              </View>
-              <Field label="Başlık (isteğe bağlı)" value={title} onChangeText={setTitle} placeholder="Frecciarossa 9515" />
             </View>
           ) : (
-            <View style={{ gap: 10 }}>
-              <Field label="Adı" big value={title} onChangeText={setTitle} placeholder={kind === 'restoran' ? 'Da Enzo' : 'Galleria Borghese'} />
-              <Field label="Saat" value={time} onChangeText={setTime} placeholder="15:00" keyboardType="numbers-and-punctuation" maxLength={5} />
-            </View>
+            <Field
+              label="Adı"
+              big
+              value={title}
+              onChangeText={setTitle}
+              placeholder={kind === 'restoran' ? 'Da Enzo' : 'Galleria Borghese'}
+            />
           )}
 
           <View style={{ gap: 6 }}>
             <Label>Hangi gün</Label>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Chip label="Tarihsiz" on={dayId === null} onPress={() => { setDayId(null); setPlaceId(null); }} />
+              <Chip
+                label="Tarihsiz"
+                on={dayId === null}
+                onPress={() => {
+                  setDayId(null);
+                  setPlaceId(null);
+                }}
+              />
               {days.map((d) => {
                 const date = dayDate(trip.start_date, d.idx);
                 return (
@@ -209,7 +254,71 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
             </View>
           </View>
 
-          {dayId && places && places.length > 0 && !k.transport && (
+          <Press
+            haptic="light"
+            onPress={() => setMore((m) => !m)}
+            accessibilityLabel={more ? 'Ayrıntıları gizle' : 'Daha fazla ayrıntı'}
+            accessibilityState={{ expanded: more }}
+            style={{
+              minHeight: 48,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              borderTopWidth: line.width,
+              borderColor: palette.ink,
+              paddingTop: 10,
+            }}
+          >
+            <Icon name={more ? 'minus' : 'plus'} size={18} />
+            <View style={{ flex: 1 }}>
+              <Body style={{ fontFamily: fonts.bodyBold }}>{more ? 'Ayrıntıları gizle' : 'Daha fazla ayrıntı'}</Body>
+              {!more && (
+                <Body size={13} color={palette.inkSoft}>
+                  {k.transport ? 'Saatler, PNR, koltuk, not. Hepsi isteğe bağlı.' : 'Saat, plandaki yer, kod, not. Hepsi isteğe bağlı.'}
+                </Body>
+              )}
+            </View>
+          </Press>
+
+          {more && k.transport && (
+            <View style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    label="Kalkış"
+                    value={time}
+                    onChangeText={setTime}
+                    placeholder="09:10"
+                    keyboardType="numbers-and-punctuation"
+                    maxLength={5}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    label="Varış"
+                    value={arrive}
+                    onChangeText={setArrive}
+                    placeholder="10:46"
+                    keyboardType="numbers-and-punctuation"
+                    maxLength={5}
+                  />
+                </View>
+              </View>
+              <Field label="Başlık" value={title} onChangeText={setTitle} placeholder="Frecciarossa 9515" />
+            </View>
+          )}
+          {more && !k.transport && (
+            <Field
+              label="Saat"
+              value={time}
+              onChangeText={setTime}
+              placeholder="15:00"
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+            />
+          )}
+
+          {more && dayId && places && places.length > 0 && !k.transport && (
             <View style={{ gap: 6 }}>
               <Label>Plandaki hangi yerin bileti</Label>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -221,16 +330,25 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Field label={k.transport ? 'PNR, rezervasyon kodu' : 'Rezervasyon kodu'} value={code} onChangeText={setCode} autoCapitalize="characters" />
+          {more && (
+            <View style={{ gap: 18 }}>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    label={k.transport ? 'PNR, rezervasyon kodu' : 'Rezervasyon kodu'}
+                    value={code}
+                    onChangeText={setCode}
+                    autoCapitalize="characters"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field label={k.transport ? 'Vagon, koltuk' : 'Kişi, masa'} value={seat} onChangeText={setSeat} />
+                </View>
+              </View>
+              <Field label="Adres, kapı, ek bilgi" value={extra} onChangeText={setExtra} multiline />
+              <Field label="Not" hand color={noteColor} value={note} onChangeText={setNote} placeholder="koridor bana kalsın" multiline />
             </View>
-            <View style={{ flex: 1 }}>
-              <Field label={k.transport ? 'Vagon, koltuk' : 'Kişi, masa'} value={seat} onChangeText={setSeat} />
-            </View>
-          </View>
-          <Field label="Adres, kapı, ek bilgi" value={extra} onChangeText={setExtra} multiline />
-          <Field label="Not" hand color={noteColor} value={note} onChangeText={setNote} placeholder="koridor bana kalsın" multiline />
+          )}
 
           {error && <Body color={palette.coralDeep}>{error}</Body>}
           <Button label="Kaydet" icon="check" onPress={save} />
