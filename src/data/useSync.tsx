@@ -3,9 +3,10 @@ import { AppState } from 'react-native';
 
 import { hasSupabase } from '@/lib/supabase';
 import type { PersonId } from '@/theme/tokens';
+import { useSQLiteContext as useDb } from 'expo-sqlite';
+
 import { getSetting, onLocalChange, useLive } from './repo';
 import { joinTrip, shareTrip, subscribe, syncNow } from './sync';
-import { useDb } from './trip';
 
 type SyncCtx = {
   available: boolean;
@@ -15,7 +16,7 @@ type SyncCtx = {
   syncing: boolean;
   error: string | null;
   share: (me: PersonId) => Promise<string>;
-  join: (code: string, me: PersonId) => Promise<void>;
+  join: (code: string, me: PersonId) => Promise<string>;
   run: () => void;
 };
 
@@ -30,24 +31,24 @@ function message(e: unknown) {
 }
 
 /** Keeps the shared trip in sync: on open, on return to the app, after edits and on live changes. */
-export function SyncProvider({ children }: { children: React.ReactNode }) {
+export function SyncProvider({ tripId, children }: { tripId: string | null; children: React.ReactNode }) {
   const db = useDb();
-  const tripId = useLive(() => getSetting(db, 'sync_trip'), []);
-  const code = useLive(() => getSetting(db, 'invite_code'), []);
-  const lastOk = useLive(() => getSetting(db, 'sync_last_ok'), []);
+  const code = useLive(async () => (tripId ? getSetting(db, `invite:${tripId}`) : null), [tripId]);
+  const lastOk = useLive(async () => (tripId ? getSetting(db, `last_ok:${tripId}`) : null), [tripId]);
+  const shared = !!tripId && !!code;
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const available = hasSupabase();
 
   const run = useCallback(() => {
-    if (!available) return;
+    if (!available || !tripId) return;
     setSyncing(true);
-    syncNow(db)
+    syncNow(db, tripId)
       .then(() => setError(null))
       .catch((e) => setError(message(e)))
       .finally(() => setSyncing(false));
-  }, [db, available]);
+  }, [db, available, tripId]);
 
   const later = useCallback(
     (ms: number) => {
@@ -58,7 +59,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    if (!available || !tripId) return;
+    if (!available || !tripId || !shared) return;
     later(0);
     const unsubLocal = onLocalChange(() => later(1500));
     const unsubLive = subscribe(tripId, () => later(400));
@@ -69,12 +70,13 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       app.remove();
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [available, tripId, run, later]);
+  }, [available, tripId, shared, run, later]);
 
   const share = async (me: PersonId) => {
     setSyncing(true);
     try {
-      const c = await shareTrip(db, me);
+      if (!tripId) throw new Error('no trip');
+      const c = await shareTrip(db, tripId, me);
       setError(null);
       return c;
     } catch (e) {
@@ -88,8 +90,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const join = async (c: string, me: PersonId) => {
     setSyncing(true);
     try {
-      await joinTrip(db, c, me);
+      const id = await joinTrip(db, c, me);
       setError(null);
+      return id;
     } catch (e) {
       setError(message(e));
       throw e;
@@ -99,7 +102,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ available, shared: !!tripId, code: code ?? null, lastOk: lastOk ?? null, syncing, error, share, join, run }}>
+    <Ctx.Provider value={{ available, shared, code: code ?? null, lastOk: lastOk ?? null, syncing, error, share, join, run }}>
       {children}
     </Ctx.Provider>
   );

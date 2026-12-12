@@ -35,7 +35,7 @@ export default function Wallet() {
     <Screen>
       <View style={{ paddingHorizontal: space.lg }}>
         <BackLink label="Bugün" />
-        <Display size={50} style={{ lineHeight: 50 }} accessibilityRole="header">
+        <Display size={50} accessibilityRole="header">
           Biletler
         </Display>
         <Body style={{ marginTop: 4 }}>Hepsi telefonda, internet gerekmez.</Body>

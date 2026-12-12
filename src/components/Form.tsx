@@ -85,7 +85,7 @@ export function Chip({
         {label}
       </Display>
       {small ? (
-        <Label color={on ? palette.white : palette.inkSoft} style={{ fontSize: 11, lineHeight: 13 }}>
+        <Label color={on ? palette.white : palette.inkSoft} style={{ fontSize: 11, lineHeight: 14 }}>
           {small}
         </Label>
       ) : null}
@@ -94,7 +94,7 @@ export function Chip({
 }
 
 /** Round −/+ stepper button. */
-export function StepButton({ icon, onPress, label, disabled }: { icon: 'minus' | 'plus'; onPress: () => void; label: string; disabled?: boolean }) {
+export function StepButton({ icon, onPress, label, disabled }: { icon: 'minus' | 'plus' | 'trash'; onPress: () => void; label: string; disabled?: boolean }) {
   return (
     <Press
       onPress={onPress}

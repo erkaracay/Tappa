@@ -111,7 +111,7 @@ function Form({ existing, initialDay }: { existing: Existing | null; initialDay:
         <View style={{ paddingHorizontal: space.lg, gap: 18 }}>
           <View>
             <BackLink label="Vazgeç" />
-            <Display size={44} style={{ lineHeight: 44 }} accessibilityRole="header">
+            <Display size={44} accessibilityRole="header">
               {existing ? 'Bileti düzenle' : 'Yeni bilet'}
             </Display>
             <Body size={14} style={{ marginTop: 4 }}>

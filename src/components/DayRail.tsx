@@ -1,4 +1,5 @@
-import { ScrollView, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 
 import { Display, Label } from '@/theme/Text';
 import { line, palette } from '@/theme/tokens';
@@ -8,10 +9,28 @@ import { Press } from './Press';
 export type RailDay = { key: string; big: string; small: string };
 
 /** The day rail across the top: one ticket-stub cell per trip day. */
+const CELL = 60;
+const GAP = line.width;
+
 export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selected: string; onSelect: (key: string) => void }) {
+  const ref = useRef<ScrollViewInstance>(null);
+  const { width } = useWindowDimensions();
+  const index = days.findIndex((d) => d.key === selected);
+  const first = useRef(true);
+
+  // Keep the chosen day in view, roughly centred.
+  useEffect(() => {
+    if (index < 0) return;
+    const x = Math.max(0, index * (CELL + GAP) - (width - CELL) / 2);
+    const animated = !first.current;
+    first.current = false;
+    const t = setTimeout(() => ref.current?.scrollTo({ x, animated }), 0);
+    return () => clearTimeout(t);
+  }, [index, width]);
+
   return (
     <View style={{ borderTopWidth: line.width, borderBottomWidth: line.width, borderColor: palette.ink }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false}>
         {days.map((d, i) => {
           const on = d.key === selected;
           return (
@@ -23,7 +42,7 @@ export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selecte
                 accessibilityLabel={`${d.big} ${d.small}`}
                 accessibilityState={{ selected: on }}
                 style={{
-                  width: 60,
+                  width: CELL,
                   height: 56,
                   alignItems: 'center',
                   justifyContent: 'center',

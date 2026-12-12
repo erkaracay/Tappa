@@ -18,12 +18,19 @@ import { TransitInfo } from '@/components/TransitInfo';
 import { getDayPlaces, toggleVisited, useLive, type PlaceWithNotes } from '@/data/repo';
 import { getTickets, TICKET_KINDS, type Ticket as TicketRow } from '@/data/tickets';
 import { kindLook } from '@/components/TicketLook';
-import { useDb, useTrip } from '@/data/trip';
+import { useDb, useTrip, useTripState } from '@/data/trip';
 import { Body, Display, Hand } from '@/theme/Text';
 import { fonts, palette, people, space, type PersonId } from '@/theme/tokens';
 
 /** Bugün: what the app opens on during the trip. */
 export default function Today() {
+  const { trip, me } = useTripState();
+  if (!me) return <Redirect href="/kim" />;
+  if (!trip) return <Redirect href="/geziler" />;
+  return <TripToday key={trip.id} />;
+}
+
+function TripToday() {
   const db = useDb();
   const { trip, days, me } = useTrip();
   const [sel, setSel] = useState(() => todayIndex(trip.start_date, days.length));
@@ -31,7 +38,7 @@ export default function Today() {
   const places = useLive(() => (day ? getDayPlaces(db, day.id) : Promise.resolve([])), [day?.id]);
   const allTickets = useLive(() => getTickets(db, trip.id), [trip.id]);
 
-  if (!me) return <Redirect href="/kim" />;
+  if (!me) return null;
   if (!day || !places || !allTickets) return null;
 
   const next = places.find((p) => !p.visited_by);
@@ -60,7 +67,7 @@ export default function Today() {
 
       <View style={{ paddingHorizontal: space.lg, paddingTop: 14, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <Press haptic="none" onPress={() => router.push({ pathname: '/gun/[id]', params: { id: day.id } })} accessibilityLabel={`${day.city} gün planı`} style={{ flexShrink: 1 }}>
-          <Display size={66} style={{ lineHeight: 60 }} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+          <Display size={66} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {day.city}
           </Display>
           <Body style={{ marginTop: 2 }}>
@@ -196,7 +203,7 @@ function NextStop({
         <TicketBody>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             {place.time && (
-              <Display size={76} style={{ lineHeight: 70 }}>
+              <Display size={76}>
                 {place.time}
               </Display>
             )}

@@ -136,7 +136,7 @@ async function downloadMissingFiles(db: SQLiteDatabase) {
 
 async function push(db: SQLiteDatabase, tripId: string) {
   await uploadPendingFiles(db, tripId);
-  const since = (await getSetting(db, 'sync_last_push')) ?? EPOCH;
+  const since = (await getSetting(db, `push:${tripId}`)) ?? EPOCH;
   const started = now();
   const trip = await db.getFirstAsync<{ name: string; start_date: string | null; updated_at: string }>(
     'SELECT name, start_date, updated_at FROM trips WHERE id = ? AND updated_at > ?',
@@ -155,7 +155,7 @@ async function push(db: SQLiteDatabase, tripId: string) {
       if (error) throw error;
     }
   }
-  await setSetting(db, 'sync_last_push', started);
+  await setSetting(db, `push:${tripId}`, started);
 }
 
 async function pull(db: SQLiteDatabase, tripId: string) {
@@ -168,7 +168,7 @@ async function pull(db: SQLiteDatabase, tripId: string) {
     changed++;
   }
   for (const spec of specs) {
-    const key = `sync_pull_${spec.table}`;
+    const key = `pull:${spec.table}:${tripId}`;
     let since = (await getSetting(db, key)) ?? EPOCH;
     for (;;) {
       const { data, error } = await supabase()
@@ -208,22 +208,22 @@ async function pull(db: SQLiteDatabase, tripId: string) {
 
 // ---------- public API ----------
 
-export async function syncedTripId(db: SQLiteDatabase) {
-  return getSetting(db, 'sync_trip');
+/** The invite code, if this trip is shared. */
+export async function inviteCode(db: SQLiteDatabase, tripId: string) {
+  return getSetting(db, `invite:${tripId}`);
 }
 
 let running: Promise<void> | null = null;
 
-/** Push then pull. Concurrent calls share one run. */
-export function syncNow(db: SQLiteDatabase): Promise<void> {
+/** Push then pull one shared trip. Concurrent calls share one run. */
+export function syncNow(db: SQLiteDatabase, tripId: string): Promise<void> {
   running ??= (async () => {
     try {
-      const tripId = await syncedTripId(db);
-      if (!tripId) return;
+      if (!(await inviteCode(db, tripId))) return;
       await ensureSession();
       await push(db, tripId);
       const changed = await pull(db, tripId);
-      await setSetting(db, 'sync_last_ok', now());
+      await setSetting(db, `last_ok:${tripId}`, now());
       if (changed) notifyChange();
     } finally {
       running = null;
@@ -232,11 +232,12 @@ export function syncNow(db: SQLiteDatabase): Promise<void> {
   return running;
 }
 
-/** Put this phone's trip on the server and get the invite code. */
-export async function shareTrip(db: SQLiteDatabase, person: PersonId) {
+/** Put a trip on the server and get its invite code. */
+export async function shareTrip(db: SQLiteDatabase, tripId: string, person: PersonId) {
   await ensureSession();
   const trip = (await db.getFirstAsync<{ id: string; name: string; start_date: string | null; updated_at: string }>(
-    'SELECT id, name, start_date, updated_at FROM trips LIMIT 1',
+    'SELECT id, name, start_date, updated_at FROM trips WHERE id = ?',
+    tripId,
   ))!;
   const { data, error } = await supabase().rpc('share_trip', {
     p_id: trip.id,
@@ -246,46 +247,34 @@ export async function shareTrip(db: SQLiteDatabase, person: PersonId) {
     p_person: person,
   });
   if (error) throw error;
-  await setSetting(db, 'invite_code', data as string);
-  await setSetting(db, 'sync_last_push', EPOCH);
-  await setSetting(db, 'sync_trip', trip.id);
-  await syncNow(db);
+  await setSetting(db, `push:${trip.id}`, EPOCH);
+  await setSetting(db, `invite:${trip.id}`, data as string);
+  await syncNow(db, trip.id);
   return data as string;
 }
 
 /**
- * Join the other phone's trip with its code. Anything already added on this
- * phone moves into the joined trip (to the wishlist, since days differ).
+ * Join the other phone's trip with its code. It arrives as a new trip on
+ * this phone (trips already here stay as they are) and opens.
  */
 export async function joinTrip(db: SQLiteDatabase, code: string, person: PersonId) {
   await ensureSession();
   const { data, error } = await supabase().rpc('join_trip', { p_code: code.trim(), p_person: person });
   if (error) throw error;
   const remote = (data as { id: string; name: string; start_date: string | null; updated_at: string; invite_code: string }[])[0];
-  const old = await db.getFirstAsync<{ id: string }>('SELECT id FROM trips LIMIT 1');
-  const ts = now();
-  await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      'INSERT INTO trips (id, name, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
-      remote.id,
-      remote.name,
-      remote.start_date,
-      ts,
-      iso(remote.updated_at),
-    );
-    if (old && old.id !== remote.id) {
-      await db.runAsync('UPDATE places SET trip_id = ?, day_id = NULL, time = NULL, updated_at = ? WHERE trip_id = ?', remote.id, ts, old.id);
-      await db.runAsync('UPDATE tickets SET trip_id = ?, day_id = NULL, place_id = NULL, updated_at = ? WHERE trip_id = ?', remote.id, ts, old.id);
-      await db.runAsync('DELETE FROM days WHERE trip_id = ?', old.id);
-      await db.runAsync('DELETE FROM trips WHERE id = ?', old.id);
-    }
-    await db.runAsync("DELETE FROM settings WHERE key LIKE 'sync_pull_%'");
-  });
-  await setSetting(db, 'invite_code', remote.invite_code);
-  await setSetting(db, 'sync_last_push', EPOCH);
-  await setSetting(db, 'sync_trip', remote.id);
-  await syncNow(db);
+  await db.runAsync(
+    'INSERT INTO trips (id, name, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+    remote.id,
+    remote.name,
+    remote.start_date,
+    now(),
+    iso(remote.updated_at),
+  );
+  await setSetting(db, `invite:${remote.id}`, remote.invite_code);
+  await setSetting(db, 'current_trip', remote.id);
+  await syncNow(db, remote.id);
   notifyChange();
+  return remote.id;
 }
 
 /** Live updates: any change on the other phone triggers a sync here. */

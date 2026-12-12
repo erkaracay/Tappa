@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { Press } from '@/components/Press';
 import { Screen } from '@/components/Screen';
 import { cityDayNo } from '@/data/dates';
-import { CITIES, countByDay, getWishlist, movePlace, useLive } from '@/data/repo';
+import { citiesOf, countByDay, getWishlist, movePlace, useLive } from '@/data/repo';
 import { useDb, useTrip } from '@/data/trip';
 import { Body, Display, Hand, Label } from '@/theme/Text';
 import { palette, people, radius, space } from '@/theme/tokens';
@@ -23,10 +23,11 @@ export default function Places() {
   const db = useDb();
   const { trip, days, me } = useTrip();
   const pickDay = pick ? days.find((d) => d.id === pick) : undefined;
-  const [city, setCity] = useState<string>(pickDay?.city ?? CITIES[0]);
+  const [city, setCity] = useState<string>(pickDay?.city ?? days[0].city);
   const wish = useLive(() => getWishlist(db, trip.id), [trip.id]);
   const counts = useLive(() => countByDay(db, trip.id), [trip.id]);
   if (!wish || !counts || !me) return null;
+  const cities = [...new Set([...citiesOf(days), ...wish.map((p) => p.city)])];
 
   const cityWish = wish.filter((p) => p.city === city);
   const cityDays = days.filter((d) => d.city === city);
@@ -35,12 +36,12 @@ export default function Places() {
     <Screen>
       <View style={{ paddingHorizontal: space.lg }}>
         <BackLink label={pickDay ? 'Güne dön' : 'Bugün'} />
-        <Display size={50} style={{ lineHeight: 50 }} accessibilityRole="header">
+        <Display size={50} accessibilityRole="header">
           {pickDay ? `${pickDay.city}, ${cityDayNo(days, pickDay)}. güne ekle` : 'Yerler'}
         </Display>
         {!pickDay && (
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            {CITIES.map((c) => (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            {cities.map((c) => (
               <Chip key={c} label={c} on={c === city} onPress={() => setCity(c)} />
             ))}
           </View>

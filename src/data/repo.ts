@@ -55,34 +55,94 @@ export type Place = {
 export type NoteRow = { id: string; place_id: string; by: PersonId; text: string };
 export type PlaceWithNotes = Place & { notes: NoteRow[] };
 
-export const CITIES = ['Roma', 'Floransa', 'Venedik'] as const;
+/** A trip's cities, in day order. */
+export function citiesOf(days: Pick<Day, 'city'>[]) {
+  return [...new Set(days.map((d) => d.city))];
+}
 
-// ---------- seed ----------
-/** First launch: one trip, Roma 3 days, Floransa 2, Venedik 2. Dates not set. */
-export async function ensureTrip(db: SQLiteDatabase) {
-  const t = await db.getFirstAsync<Trip>('SELECT * FROM trips LIMIT 1');
-  if (t) return;
-  const id = randomUUID();
-  const ts = now();
+export type CityPlan = { city: string; days: number };
+
+/** Suggested first trip, offered on the new trip screen. */
+export const ITALY_PRESET: CityPlan[] = [
+  { city: 'Roma', days: 3 },
+  { city: 'Floransa', days: 2 },
+  { city: 'Venedik', days: 2 },
+];
+
+/**
+ * Old installs synced a single trip under global settings keys. Move those to
+ * per-trip keys so several trips can sit side by side.
+ */
+export async function upgradeSettings(db: SQLiteDatabase) {
+  const legacy = await getSetting(db, 'sync_trip');
+  if (!legacy) return;
+  const moves: [string, string][] = [
+    ['invite_code', `invite:${legacy}`],
+    ['sync_last_push', `push:${legacy}`],
+    ['sync_last_ok', `last_ok:${legacy}`],
+  ];
+  for (const t of ['days', 'places', 'notes', 'tickets', 'ticket_files']) moves.push([`sync_pull_${t}`, `pull:${t}:${legacy}`]);
   await db.withTransactionAsync(async () => {
-    await db.runAsync('INSERT INTO trips (id, name, start_date, created_at, updated_at) VALUES (?, ?, NULL, ?, ?)', id, 'İtalya', ts, ts);
-    const plan: [string, number][] = [
-      ['Roma', 3],
-      ['Floransa', 2],
-      ['Venedik', 2],
-    ];
-    let idx = 0;
-    for (const [city, n] of plan) {
-      for (let i = 0; i < n; i++) {
-        await db.runAsync('INSERT INTO days (id, trip_id, idx, city, updated_at) VALUES (?, ?, ?, ?, ?)', randomUUID(), id, idx++, city, ts);
-      }
+    for (const [from, to] of moves) {
+      await db.runAsync('UPDATE OR REPLACE settings SET key = ? WHERE key = ?', to, from);
     }
+    await db.runAsync("INSERT OR IGNORE INTO settings (key, value) VALUES ('current_trip', ?)", legacy);
+    await db.runAsync("DELETE FROM settings WHERE key = 'sync_trip'");
   });
 }
 
+/** Create a trip with its cities and day counts, and open it. */
+export async function createTrip(db: SQLiteDatabase, name: string, plan: CityPlan[], startDate: string | null) {
+  const id = randomUUID();
+  const ts = now();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('INSERT INTO trips (id, name, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', id, name.trim(), startDate, ts, ts);
+    let idx = 0;
+    for (const { city, days } of plan) {
+      for (let i = 0; i < days; i++) {
+        await db.runAsync('INSERT INTO days (id, trip_id, idx, city, updated_at) VALUES (?, ?, ?, ?, ?)', randomUUID(), id, idx++, city.trim(), ts);
+      }
+    }
+    await db.runAsync("INSERT INTO settings (key, value) VALUES ('current_trip', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", id);
+  });
+  changed();
+  return id;
+}
+
+export async function renameTrip(db: SQLiteDatabase, tripId: string, name: string) {
+  await db.runAsync('UPDATE trips SET name = ?, updated_at = ? WHERE id = ?', name.trim(), now(), tripId);
+  changed();
+}
+
+/**
+ * Remove a trip from this phone only. If it is shared, the other phone and
+ * the server keep it, and it can be joined again with the code.
+ */
+export async function removeTripLocally(db: SQLiteDatabase, tripId: string) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM ticket_files WHERE ticket_id IN (SELECT id FROM tickets WHERE trip_id = ?)', tripId);
+    await db.runAsync('DELETE FROM tickets WHERE trip_id = ?', tripId);
+    await db.runAsync('DELETE FROM notes WHERE place_id IN (SELECT id FROM places WHERE trip_id = ?)', tripId);
+    await db.runAsync('DELETE FROM places WHERE trip_id = ?', tripId);
+    await db.runAsync('DELETE FROM days WHERE trip_id = ?', tripId);
+    await db.runAsync('DELETE FROM trips WHERE id = ?', tripId);
+    await db.runAsync("DELETE FROM settings WHERE key LIKE ? OR (key = 'current_trip' AND value = ?)", `%:${tripId}`, tripId);
+  });
+  changed();
+}
+
 // ---------- reads ----------
-export async function getTrip(db: SQLiteDatabase) {
-  return (await db.getFirstAsync<Trip>('SELECT id, name, start_date FROM trips LIMIT 1'))!;
+export type TripSummary = Trip & { days: number; cities: string; shared: number };
+
+/** All trips on this phone, soonest first; undated ones last. */
+export async function getTrips(db: SQLiteDatabase) {
+  return db.getAllAsync<TripSummary>(
+    `SELECT t.id, t.name, t.start_date,
+       (SELECT COUNT(*) FROM days d WHERE d.trip_id = t.id AND d.deleted = 0) AS days,
+       (SELECT group_concat(city, '|') FROM (SELECT city, MIN(idx) AS i FROM days d WHERE d.trip_id = t.id AND d.deleted = 0 GROUP BY city ORDER BY i)) AS cities,
+       EXISTS (SELECT 1 FROM settings s WHERE s.key = 'invite:' || t.id) AS shared
+     FROM trips t ORDER BY t.start_date IS NULL, t.start_date, t.created_at`,
+  );
 }
 
 export async function getDays(db: SQLiteDatabase, tripId: string) {
@@ -167,7 +227,7 @@ export async function setCityDays(db: SQLiteDatabase, tripId: string, city: stri
     }
     // Renumber: cities in their trip order, days within a city by old idx.
     const all = await getDays(db, tripId);
-    const order = [...new Set([...CITIES, ...all.map((d) => d.city)])];
+    const order = citiesOf([...days, { city }]);
     all.sort((a, b) => order.indexOf(a.city) - order.indexOf(b.city) || a.idx - b.idx);
     for (let i = 0; i < all.length; i++) {
       if (all[i].idx !== i) await db.runAsync('UPDATE days SET idx = ?, updated_at = ? WHERE id = ?', i, ts, all[i].id);

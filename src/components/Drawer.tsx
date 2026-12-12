@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Display } from '@/theme/Text';
-import { line, palette, radius, space } from '@/theme/tokens';
+import { line, palette } from '@/theme/tokens';
 import { Dashed } from './Dashed';
 import { Icon, type IconName } from './Icon';
 import { Press } from './Press';
@@ -19,14 +19,12 @@ export function Drawer({ items }: { items: Item[] }) {
     <View
       style={{
         position: 'absolute',
-        left: space.lg,
-        right: space.lg,
+        left: 0,
+        right: 0,
         bottom: 0,
         paddingBottom: Math.max(insets.bottom, 10),
         flexDirection: 'row',
         backgroundColor: palette.paper,
-        borderTopLeftRadius: radius.ticket,
-        borderTopRightRadius: radius.ticket,
         borderTopWidth: line.width,
         borderColor: palette.ink,
       }}>
