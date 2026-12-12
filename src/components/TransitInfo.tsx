@@ -5,22 +5,31 @@ import type { PlaceWithNotes } from '@/data/repo';
 import { minusMinutes, useTransit } from '@/data/transit';
 import { useDb } from '@/data/trip';
 import { hasMapsKey, type TransitLeg } from '@/lib/google';
-import { Body, Display, Label } from '@/theme/Text';
+import { Body, Display, Hand, Label } from '@/theme/Text';
 import { fonts, line, palette, space } from '@/theme/tokens';
 import { Dashed } from './Dashed';
 import { Icon } from './Icon';
 import { Press } from './Press';
 
-function Cell({ icon, label, value, highlight }: { icon?: 'walk' | 'bus' | 'train'; label: string; value: string; highlight?: boolean }) {
+/** One step of the trip, in order: walk minutes, or a line with its stop count. */
+function Step({ leg }: { leg: TransitLeg }) {
+  if (leg.mode === 'walk') {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+        <Icon name="walk" size={16} />
+        <Display size={20}>{`${leg.minutes} dk`}</Display>
+      </View>
+    );
+  }
   return (
-    <View style={{ flex: 1, paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, backgroundColor: highlight ? palette.butter : 'transparent' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        {icon && <Icon name={icon} size={16} />}
-        <Label color={palette.ink} style={{ fontFamily: fonts.bodyBold, fontSize: 13 }} numberOfLines={1}>
-          {label}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <Icon name={vehicleIcon(leg)} size={16} />
+      <View style={{ backgroundColor: palette.navy, borderRadius: 3, paddingHorizontal: 5, paddingVertical: 1 }}>
+        <Label color={palette.white} style={{ fontFamily: fonts.bodyBold, fontSize: 13 }} numberOfLines={1}>
+          {leg.line || leg.vehicle || 'Hat'}
         </Label>
       </View>
-      <Display size={25}>{value}</Display>
+      <Display size={20}>{`${leg.stops} durak`}</Display>
     </View>
   );
 }
@@ -30,16 +39,35 @@ function vehicleIcon(l: Extract<TransitLeg, { mode: 'transit' }>) {
   return v.includes('otobüs') || v.includes('bus') || v.includes('tram') ? 'bus' : 'train';
 }
 
-/**
- * Walk / line / total for getting to the next stop, from Google Routes.
- * Shows what to do when a location is missing.
- */
-export function TransitInfo({ place, prev, arriveBy }: { place: PlaceWithNotes; prev: PlaceWithNotes | null; arriveBy?: string }) {
-  const db = useDb();
-  const to = place.lat != null && place.lng != null ? { lat: place.lat, lng: place.lng } : null;
-  const from = prev && prev.lat != null && prev.lng != null ? { name: prev.name, at: { lat: prev.lat, lng: prev.lng } } : null;
-  const t = useTransit(db, to, from, arriveBy);
+type StopPlace = Pick<PlaceWithNotes, 'name' | 'lat' | 'lng'>;
+const pin = (p: StopPlace | null | undefined) => (p && p.lat != null && p.lng != null ? { name: p.name, at: { lat: p.lat, lng: p.lng } } : null);
 
+/** Route to a stop: from the previous stop, else here (in the city), else the stay. */
+export function useStopRoute(place: StopPlace, prev: StopPlace | null, arriveBy?: string, stay?: StopPlace | null) {
+  const db = useDb();
+  const to = pin(place)?.at ?? null;
+  return useTransit(db, to, pin(prev), arriveBy, pin(stay));
+}
+
+export type StopRoute = ReturnType<typeof useStopRoute>;
+
+/**
+ * Steps in order and the total for getting to the next stop, from Google
+ * Routes. Shows what to do when a location is missing or you are not there yet.
+ */
+export function TransitInfo({
+  place,
+  t,
+  arriveBy,
+  color = palette.navy,
+}: {
+  place: PlaceWithNotes;
+  t: StopRoute;
+  arriveBy?: string;
+  /** The reader's pen colour, for the handwritten hint. */
+  color?: string;
+}) {
+  const to = place.lat != null && place.lng != null;
   if (!hasMapsKey()) return null;
   if (!to) {
     return (
@@ -52,6 +80,18 @@ export function TransitInfo({ place, prev, arriveBy }: { place: PlaceWithNotes; 
           Haritada bul, süreler gelsin
         </Body>
       </Press>
+    );
+  }
+  if (t.far) {
+    return (
+      <View style={{ marginTop: space.md, gap: 2 }}>
+        <Hand color={color} size={15}>
+          {`${place.city.toLocaleLowerCase('tr')} şehrine varınca yol tarifi burada çıkar`}
+        </Hand>
+        <Body size={13} color={palette.inkSoft}>
+          Konaklama biletini bir yere bağlarsan ilk durağa oradan hesaplarım.
+        </Body>
+      </View>
     );
   }
   if (t.needsLocation) {
@@ -74,23 +114,34 @@ export function TransitInfo({ place, prev, arriveBy }: { place: PlaceWithNotes; 
   }
 
   const r = t.route;
-  const firstWalk = r.legs.find((l) => l.mode === 'walk');
   const rides = r.legs.filter((l): l is Extract<TransitLeg, { mode: 'transit' }> => l.mode === 'transit');
   const ride = rides[0];
+  const legs = r.legs.length ? r.legs : [{ mode: 'walk', minutes: r.minutes } as TransitLeg];
   return (
     <View style={{ marginTop: space.md }}>
       <View style={{ flexDirection: 'row', borderTopWidth: line.width, borderBottomWidth: line.width, borderColor: palette.ink }}>
-        {ride ? (
-          <>
-            {firstWalk && <Cell icon="walk" label="Yürü" value={`${firstWalk.minutes} dk`} />}
-            {firstWalk && <Dashed direction="vertical" />}
-            <Cell icon={vehicleIcon(ride)} label={`${ride.line} ${ride.vehicle}`.trim()} value={`${ride.stops} durak`} />
-          </>
-        ) : (
-          <Cell icon="walk" label="Yürüyerek" value={`${r.minutes} dk`} />
-        )}
+        <View
+          accessibilityLabel={`Sırayla: ${legs.map((l) => (l.mode === 'walk' ? `${l.minutes} dakika yürü` : `${l.line} ${l.vehicle} ${l.stops} durak`)).join(', sonra ')}`}
+          style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 6, paddingVertical: 8, paddingRight: 8 }}>
+          {legs.map((l, i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {i > 0 && <Icon name="arrow" size={14} color={palette.inkSoft} />}
+              <Step leg={l} />
+            </View>
+          ))}
+        </View>
         <Dashed direction="vertical" />
-        <Cell label={rides.length > 1 ? `${rides.length} aktarma` : 'Toplam'} value={`${r.minutes} dk`} highlight />
+        <View style={{ width: 92, paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, backgroundColor: palette.butter }}>
+          <Label color={palette.ink} style={{ fontFamily: fonts.bodyBold, fontSize: 13 }} numberOfLines={1}>
+            Toplam
+          </Label>
+          <Display size={25}>{`${r.minutes} dk`}</Display>
+          {rides.length > 1 && (
+            <Label color={palette.ink} numberOfLines={1}>
+              {`${rides.length - 1} aktarma`}
+            </Label>
+          )}
+        </View>
       </View>
       <Body size={13} style={{ marginTop: 6 }}>
         {[

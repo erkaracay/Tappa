@@ -22,7 +22,8 @@ export function Drawer({ items }: { items: Item[] }) {
         left: 0,
         right: 0,
         bottom: 0,
-        paddingBottom: Math.max(insets.bottom, 10),
+        // Sit close to the home indicator instead of a full inset above it.
+        paddingBottom: insets.bottom > 0 ? Math.max(insets.bottom - 18, 8) : 8,
         flexDirection: 'row',
         backgroundColor: palette.paper,
         borderTopWidth: line.width,
@@ -34,7 +35,7 @@ export function Drawer({ items }: { items: Item[] }) {
           <Press
             onPress={it.onPress}
             accessibilityLabel={it.label}
-            style={{ flex: 1, height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            style={{ flex: 1, height: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <Icon name={it.icon} size={22} />
             <Display size={22} style={{ letterSpacing: 1 }}>
               {it.label}

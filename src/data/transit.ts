@@ -5,6 +5,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { hasMapsKey, transitRoute, type LatLng, type TransitRoute } from '@/lib/google';
 import { readRouteCache, writeRouteCache } from './repo';
 
+/** Straight-line distance in km. */
+export function km(a: LatLng, b: LatLng) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** Farther than this from the stop, the phone is not in the trip city yet. */
+const NEAR_KM = 40;
+
 /** Italy's UTC offset on a date: +02:00 in summer time, +01:00 otherwise (EU rule). */
 function romeOffset(d: Date) {
   const y = d.getFullYear();
@@ -41,6 +53,8 @@ type State = {
   /** True when shown from the cache because the network failed. */
   stale: boolean;
   needsLocation: boolean;
+  /** The phone is far from the stop (not in the city yet) and there is no stay to start from. */
+  far: boolean;
 };
 
 /**
@@ -53,54 +67,65 @@ export function useTransit(
   to: LatLng | null,
   prev: { name: string; at: LatLng } | null,
   arriveBy?: string,
+  stay?: { name: string; at: LatLng } | null,
 ) {
   const [here, setHere] = useState<LatLng | null>(null);
-  const [state, setState] = useState<State>({ route: null, fromLabel: null, loading: false, error: null, stale: false, needsLocation: false });
-  const from = prev?.at ?? here;
-  const fromLabel = prev ? prev.name : here ? 'Konumun' : null;
+  const [state, setState] = useState<State>({ route: null, fromLabel: null, loading: false, error: null, stale: false, needsLocation: false, far: false });
+  // Start from the previous stop; else from here if in the city; else from the stay.
+  const hereNear = here && to ? km(here, to) <= NEAR_KM : false;
+  const start = prev ?? (here && hereNear ? { name: 'Konumun', at: here } : (stay ?? null));
+  const far = !prev && !!here && !hereNear && !stay;
+  const from = start?.at ?? null;
+  const fromLabel = start?.name ?? null;
 
   const fromKey = from ? `${from.lat.toFixed(4)},${from.lng.toFixed(4)}` : null;
   const toKey = to ? `${to.lat.toFixed(4)},${to.lng.toFixed(4)}` : null;
 
+  // Where the phone is, if the user already allowed it. Never asks by itself.
+  const hasPrev = !!prev;
+  useEffect(() => {
+    let alive = true;
+    if (hasPrev || !hasMapsKey()) return;
+    Location.getForegroundPermissionsAsync()
+      .then(async (p) => {
+        if (!p.granted) return;
+        // A fresh fix, so the route starts where Maps will start it.
+        const pos =
+          (await Location.getLastKnownPositionAsync({ maxAge: 5 * 60 * 1000 })) ??
+          (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+        if (alive && pos) setHere({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [hasPrev]);
+
   useEffect(() => {
     let alive = true;
     if (!to || !hasMapsKey()) return;
-    if (!from) {
-      // Use the location only if already allowed; otherwise wait for a tap.
-      Location.getForegroundPermissionsAsync()
-        .then(async (p) => {
-          if (!alive) return;
-          if (p.granted) {
-            const pos = await Location.getLastKnownPositionAsync();
-            if (alive && pos) setHere({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-            else if (alive) setState((s) => ({ ...s, needsLocation: true }));
-          } else setState((s) => ({ ...s, needsLocation: true }));
-        })
-        .catch(() => alive && setState((s) => ({ ...s, needsLocation: true })));
-      return () => {
-        alive = false;
-      };
-    }
+    // Far away or no start yet: nothing to ask Google (see the return below).
+    if (far || !from) return;
     const key = `${fromKey}>${toKey}|${arriveBy ?? 'now'}`;
     (async () => {
       const cached = await readRouteCache<TransitRoute>(db, key);
-      if (cached && alive) setState({ route: cached.value, fromLabel, loading: true, error: null, stale: false, needsLocation: false });
-      else if (alive) setState((s) => ({ ...s, loading: true, needsLocation: false }));
+      if (cached && alive) setState({ route: cached.value, fromLabel, loading: true, error: null, stale: false, needsLocation: false, far: false });
+      else if (alive) setState((s) => ({ ...s, loading: true, needsLocation: false, far: false }));
       try {
         const route = await transitRoute(from, to, arriveBy);
         if (!alive) return;
         if (route) await writeRouteCache(db, key, route);
-        setState({ route, fromLabel, loading: false, error: route ? null : 'Toplu taşıma bulunamadı.', stale: false, needsLocation: false });
+        setState({ route, fromLabel, loading: false, error: route ? null : 'Toplu taşıma bulunamadı.', stale: false, needsLocation: false, far: false });
       } catch {
         if (!alive) return;
-        setState({ route: cached?.value ?? null, fromLabel, loading: false, error: cached ? null : 'Süre alınamadı.', stale: !!cached, needsLocation: false });
+        setState({ route: cached?.value ?? null, fromLabel, loading: false, error: cached ? null : 'Süre alınamadı.', stale: !!cached, needsLocation: false, far: false });
       }
     })();
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromKey, toKey, arriveBy, fromLabel]);
+  }, [fromKey, toKey, arriveBy, fromLabel, far]);
 
   const askLocation = useCallback(async () => {
     const p = await Location.requestForegroundPermissionsAsync();
@@ -109,5 +134,9 @@ export function useTransit(
     setHere({ lat: pos.coords.latitude, lng: pos.coords.longitude });
   }, []);
 
-  return { ...state, askLocation };
+  // The start to hand to Google Maps; none means "from where I am", which Maps does itself.
+  const origin = start && start.name !== 'Konumun' ? start.at : null;
+  if (far) return { ...state, route: null, loading: false, error: null, far: true, needsLocation: false, origin, askLocation };
+  if (!from) return { ...state, route: null, loading: false, error: null, far: false, needsLocation: true, origin, askLocation };
+  return { ...state, origin, askLocation };
 }
