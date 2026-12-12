@@ -1,0 +1,112 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+import { hasSupabase } from '@/lib/supabase';
+import type { PersonId } from '@/theme/tokens';
+import { getSetting, onLocalChange, useLive } from './repo';
+import { joinTrip, shareTrip, subscribe, syncNow } from './sync';
+import { useDb } from './trip';
+
+type SyncCtx = {
+  available: boolean;
+  shared: boolean;
+  code: string | null;
+  lastOk: string | null;
+  syncing: boolean;
+  error: string | null;
+  share: (me: PersonId) => Promise<string>;
+  join: (code: string, me: PersonId) => Promise<void>;
+  run: () => void;
+};
+
+const Ctx = createContext<SyncCtx | null>(null);
+
+function message(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e);
+  if (m.includes('code not found')) return 'Bu kodla bir gezi bulunamadı.';
+  if (m.toLowerCase().includes('anonymous')) return 'Supabase\'de anonim giriş kapalı.';
+  if (m.toLowerCase().includes('network') || m.toLowerCase().includes('fetch')) return 'İnternet yok, sonra tekrar denenecek.';
+  return 'Eşitlenemedi. Sonra tekrar denenecek.';
+}
+
+/** Keeps the shared trip in sync: on open, on return to the app, after edits and on live changes. */
+export function SyncProvider({ children }: { children: React.ReactNode }) {
+  const db = useDb();
+  const tripId = useLive(() => getSetting(db, 'sync_trip'), []);
+  const code = useLive(() => getSetting(db, 'invite_code'), []);
+  const lastOk = useLive(() => getSetting(db, 'sync_last_ok'), []);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const available = hasSupabase();
+
+  const run = useCallback(() => {
+    if (!available) return;
+    setSyncing(true);
+    syncNow(db)
+      .then(() => setError(null))
+      .catch((e) => setError(message(e)))
+      .finally(() => setSyncing(false));
+  }, [db, available]);
+
+  const later = useCallback(
+    (ms: number) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(run, ms);
+    },
+    [run],
+  );
+
+  useEffect(() => {
+    if (!available || !tripId) return;
+    later(0);
+    const unsubLocal = onLocalChange(() => later(1500));
+    const unsubLive = subscribe(tripId, () => later(400));
+    const app = AppState.addEventListener('change', (s) => s === 'active' && run());
+    return () => {
+      unsubLocal();
+      unsubLive();
+      app.remove();
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [available, tripId, run, later]);
+
+  const share = async (me: PersonId) => {
+    setSyncing(true);
+    try {
+      const c = await shareTrip(db, me);
+      setError(null);
+      return c;
+    } catch (e) {
+      setError(message(e));
+      throw e;
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const join = async (c: string, me: PersonId) => {
+    setSyncing(true);
+    try {
+      await joinTrip(db, c, me);
+      setError(null);
+    } catch (e) {
+      setError(message(e));
+      throw e;
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <Ctx.Provider value={{ available, shared: !!tripId, code: code ?? null, lastOk: lastOk ?? null, syncing, error, share, join, run }}>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useSync() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useSync outside SyncProvider');
+  return v;
+}

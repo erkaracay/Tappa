@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Share, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { BackLink, Chip, StepButton } from '@/components/Form';
@@ -8,6 +9,7 @@ import { Perforation, Ticket, TicketBody, TicketHeader } from '@/components/Tick
 import { dayDate, parseDate, shortDate, toIso } from '@/data/dates';
 import { CITIES, setCityDays, setStartDate } from '@/data/repo';
 import { useDb, useTrip } from '@/data/trip';
+import { useSync } from '@/data/useSync';
 import { Body, Display, Hand, Label } from '@/theme/Text';
 import { palette, people, space, type PersonId } from '@/theme/tokens';
 
@@ -86,6 +88,8 @@ export default function TripSettings() {
         </TicketBody>
       </Ticket>
 
+      <ShareTicket />
+
       <View style={{ marginHorizontal: space.lg, marginTop: space.xl, gap: 8 }}>
         <Label>Bu telefon kimin</Label>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -98,5 +102,82 @@ export default function TripSettings() {
         </View>
       </View>
     </Screen>
+  );
+}
+
+function syncLine(lastOk: string | null) {
+  if (!lastOk) return 'Henüz eşitlenmedi.';
+  const d = new Date(lastOk);
+  return `Son eşitleme ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}.`;
+}
+
+/** Share the trip with the other phone: invite code, status, manual sync. */
+function ShareTicket() {
+  const { me } = useTrip();
+  const sync = useSync();
+  const [busy, setBusy] = useState(false);
+  if (!me) return null;
+  const other = me === 'erkin' ? 'ezgi' : 'erkin';
+
+  return (
+    <Ticket style={{ marginTop: space.xl }}>
+      <TicketHeader title={`${people[other].name} ile ortak`} bg={people[other].color} />
+      {!sync.available ? (
+        <TicketBody roundBottom>
+          <Body>Ortak düzenleme için Supabase ayarları eksik (.env.local).</Body>
+        </TicketBody>
+      ) : sync.shared && sync.code ? (
+        <>
+          <TicketBody style={{ gap: 6, alignItems: 'center', paddingVertical: 16 }}>
+            <Label>Katılma kodu</Label>
+            <Display size={60} style={{ letterSpacing: 6, lineHeight: 60 }} selectable>
+              {sync.code}
+            </Display>
+            <Hand color={people[me].color} size={15}>
+              {`${people[other].name.toLowerCase()} bunu kendi telefonunda yazacak`}
+            </Hand>
+          </TicketBody>
+          <Perforation />
+          <TicketBody roundBottom style={{ gap: 10, paddingBottom: 14 }}>
+            <Button
+              label="Kodu gönder"
+              icon="arrow"
+              variant="coral"
+              onPress={() =>
+                Share.share({
+                  message: `Tappa'da İtalya gezimize katıl. Kod: ${sync.code}\ntappa://katil?kod=${sync.code}`,
+                })
+              }
+            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Body size={13} style={{ flex: 1 }} color={sync.error ? palette.coralDeep : palette.ink}>
+                {sync.syncing ? 'Eşitleniyor.' : sync.error ?? syncLine(sync.lastOk)}
+              </Body>
+              <Button label="Şimdi eşitle" variant="dashed" display={false} height={44} onPress={sync.run} />
+            </View>
+          </TicketBody>
+        </>
+      ) : (
+        <TicketBody roundBottom style={{ gap: 10, paddingBottom: 14 }}>
+          <Body>{`Paylaşınca ${people[other].name} aynı geziyi görür ve düzenler. İnternet yokken de çalışır, bağlanınca eşitlenir.`}</Body>
+          {sync.error && <Body color={palette.coralDeep}>{sync.error}</Body>}
+          <Button
+            label={busy ? 'Açılıyor' : 'Paylaşımı aç'}
+            variant="butter"
+            onPress={async () => {
+              setBusy(true);
+              try {
+                await sync.share(me);
+              } catch {
+                // shown via sync.error
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+          <Button label="Kodum var, katıl" variant="dashed" display={false} height={44} onPress={() => router.push('/katil')} />
+        </TicketBody>
+      )}
+    </Ticket>
   );
 }

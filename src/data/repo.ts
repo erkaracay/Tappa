@@ -12,6 +12,13 @@ function changed() {
   listeners.forEach((l) => l());
 }
 export const notifyChange = changed;
+/** Subscribe to local writes (used by the sync engine). */
+export function onLocalChange(l: Listener) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
 export function useDbVersion() {
   const [v, setV] = useState(0);
   useEffect(() => {

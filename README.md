@@ -26,6 +26,14 @@ Erkin ve Ezgi'nin İtalya gezisi (Roma, Floransa, Venedik) için gezi defteri. G
 
 Anahtar yoksa uygulama yine çalışır, sadece haritada bulma ve toplu taşıma süreleri görünmez.
 
+## Ortak düzenleme (Supabase), bir kerelik kurulum
+
+1. Supabase panelinde **SQL Editor > New query**, `supabase/migrations/0001_tappa.sql` dosyasının tamamını yapıştır, **Run**.
+2. **Authentication > Sign In / Providers** altında **Allow anonymous sign-ins** açık olsun.
+3. Uygulamada Bugün > limon > Gezi > **Paylaşımı aç**. Çıkan altı harfli kodu diğer telefonda "Kodum var, geziye katıl" ile yaz.
+
+Her şey önce telefona yazılır; internet varken iki telefon eşitlenir (açılışta, uygulamaya dönünce, her değişiklikten sonra ve diğer telefonda bir şey değişince). Aynı satır iki yerde değiştiyse en son yazılan kazanır. Bilet dosyaları özel bir Storage klasörüne yüklenir ve diğer telefona indirilir.
+
 ## Komutlar
 
 ```bash
