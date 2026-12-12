@@ -31,11 +31,13 @@ npx expo install <p>  # paket ekleme (npm install yerine, SDK uyumlu sürüm se�
 ```
 src/
   app/          Ekranlar (Expo Router): index = Bugün, kim = ilk açılış, gun/[id] = gün planı,
-                yerler = istek listesi, yer/[id] = yer ekle/düzenle, gezi = tarihler ve şehirler, bilet = örnek bilet
+                yerler = istek listesi, yer/[id] = yer ekle/düzenle, gezi = tarihler ve şehirler,
+                cuzdan = biletler, bilet/[id] = bilet, bilet-duzenle/[id] = bilet ekle/düzenle
   components/   Bilet parçaları: Ticket, Perforation, TearStub, Coupon, Scribble, DayRail, Drawer, Button
   theme/        Tasarım dili: tokens.ts (renk, font, boşluk) ve Text.tsx (Display, Body, Label, Hand)
   data/         Telefondaki veritabanı (expo-sqlite): schema.ts (tablolar, migration), repo.ts (okuma/yazma),
-                trip.tsx (gezi ve "bu telefon kimin" bağlamı), dates.ts (tarih ve saat yardımcıları)
+                trip.tsx (gezi ve "bu telefon kimin" bağlamı), dates.ts (tarih ve saat yardımcıları),
+                tickets.ts (bilet cüzdanı), files.ts (PDF ve ekran görüntülerini telefona kopyalama, açma)
 ```
 
 ## Tasarım dili

@@ -53,6 +53,45 @@ const migrations: string[] = [
     value TEXT
   );
   `,
+  // 2: ticket wallet. Files are copied into the app's documents folder so
+  // they open offline; remote_path is for the Supabase Storage copy later.
+  `
+  CREATE TABLE tickets (
+    id TEXT PRIMARY KEY NOT NULL,
+    trip_id TEXT NOT NULL REFERENCES trips(id),
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    day_id TEXT REFERENCES days(id),
+    place_id TEXT REFERENCES places(id),
+    time TEXT,
+    origin TEXT,
+    destination TEXT,
+    arrive_time TEXT,
+    code TEXT,
+    seat TEXT,
+    extra TEXT,
+    note TEXT,
+    note_by TEXT,
+    used_by TEXT,
+    used_at TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX tickets_day ON tickets(day_id);
+  CREATE TABLE ticket_files (
+    id TEXT PRIMARY KEY NOT NULL,
+    ticket_id TEXT NOT NULL REFERENCES tickets(id),
+    uri TEXT NOT NULL,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    remote_path TEXT,
+    created_at TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX ticket_files_ticket ON ticket_files(ticket_id);
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase) {

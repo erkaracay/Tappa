@@ -14,9 +14,11 @@ import { Screen } from '@/components/Screen';
 import { Perforation, Ticket, TicketBody, TicketHeader } from '@/components/Ticket';
 import { cityDayNo, longDate, railLabel, todayIndex } from '@/data/dates';
 import { getDayPlaces, toggleVisited, useLive, type PlaceWithNotes } from '@/data/repo';
+import { getTickets, TICKET_KINDS, type Ticket as TicketRow } from '@/data/tickets';
+import { kindLook } from '@/components/TicketLook';
 import { useDb, useTrip } from '@/data/trip';
 import { Body, Display, Hand } from '@/theme/Text';
-import { palette, people, space, type PersonId } from '@/theme/tokens';
+import { fonts, palette, people, space, type PersonId } from '@/theme/tokens';
 
 /** Bugün: what the app opens on during the trip. */
 export default function Today() {
@@ -25,21 +27,25 @@ export default function Today() {
   const [sel, setSel] = useState(() => todayIndex(trip.start_date, days.length));
   const day = days[Math.min(sel, days.length - 1)];
   const places = useLive(() => (day ? getDayPlaces(db, day.id) : Promise.resolve([])), [day?.id]);
+  const allTickets = useLive(() => getTickets(db, trip.id), [trip.id]);
 
   if (!me) return <Redirect href="/kim" />;
-  if (!day || !places) return null;
+  if (!day || !places || !allTickets) return null;
 
   const next = places.find((p) => !p.visited_by);
   const rest = places.filter((p) => p !== next);
   const date = longDate(trip.start_date, day.idx);
   const toggle = (p: PlaceWithNotes) => toggleVisited(db, p.id, me);
+  const dayTickets = allTickets.filter((t) => t.day_id === day.id && !t.used_by);
+  const ticketFor = (placeId: string) => allTickets.find((t) => t.place_id === placeId);
+  const looseTickets = dayTickets.filter((t) => !t.place_id || !places.some((p) => p.id === t.place_id));
 
   return (
     <Screen
       footer={
         <Drawer
           items={[
-            { label: 'Biletler', icon: 'ticket', onPress: () => router.push('/bilet') },
+            { label: 'Biletler', icon: 'ticket', onPress: () => router.push('/cuzdan') },
             { label: 'Yerler', icon: 'pin', onPress: () => router.push('/yerler') },
           ]}
         />
@@ -70,7 +76,7 @@ export default function Today() {
       </View>
 
       {next ? (
-        <NextStop place={next} me={me} onVisited={() => toggle(next)} />
+        <NextStop place={next} me={me} ticketId={ticketFor(next.id)?.id} onVisited={() => toggle(next)} />
       ) : (
         <Ticket style={{ marginTop: space.md }}>
           <TicketHeader title={places.length ? 'Gün bitti' : 'Boş gün'} />
@@ -85,6 +91,17 @@ export default function Today() {
             />
           </TicketBody>
         </Ticket>
+      )}
+
+      {looseTickets.length > 0 && (
+        <View style={{ marginHorizontal: space.lg, marginTop: 14, gap: 6 }}>
+          <Display size={24} accessibilityRole="header">
+            Bugünün biletleri
+          </Display>
+          {looseTickets.map((t) => (
+            <DayTicket key={t.id} t={t} />
+          ))}
+        </View>
       )}
 
       {rest.length > 0 && (
@@ -122,7 +139,33 @@ export default function Today() {
   );
 }
 
-function NextStop({ place, me, onVisited }: { place: PlaceWithNotes; me: PersonId; onVisited: () => void }) {
+function DayTicket({ t }: { t: TicketRow }) {
+  const look = kindLook[t.kind];
+  return (
+    <Press
+      onPress={() => router.push({ pathname: '/bilet/[id]', params: { id: t.id } })}
+      accessibilityLabel={`${TICKET_KINDS[t.kind].title}, ${t.title}`}
+      style={{ flexDirection: 'row', minHeight: 56, backgroundColor: palette.paper, borderRadius: 5, overflow: 'hidden' }}>
+      <View style={{ width: 76, backgroundColor: look.bg, alignItems: 'center', justifyContent: 'center' }}>
+        {t.time ? (
+          <Display size={24} color={look.fg}>
+            {t.time}
+          </Display>
+        ) : (
+          <Icon name={look.icon} size={22} color={look.fg} />
+        )}
+      </View>
+      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.md }}>
+        <Display size={21}>{t.origin && t.destination ? `${t.origin} - ${t.destination}` : t.title}</Display>
+      </View>
+      <View style={{ justifyContent: 'center', paddingRight: space.md }}>
+        <Icon name="ticket" size={22} />
+      </View>
+    </Press>
+  );
+}
+
+function NextStop({ place, me, ticketId, onVisited }: { place: PlaceWithNotes; me: PersonId; ticketId?: string; onVisited: () => void }) {
   return (
     <Ticket style={{ marginTop: space.md }}>
       <TicketHeader title="Sıradaki durak" right={place.time ? undefined : 'Saat yok'} />
@@ -159,27 +202,50 @@ function NextStop({ place, me, onVisited }: { place: PlaceWithNotes; me: PersonI
             )
           }
         />
-        <Press
-          haptic="medium"
-          onPress={onVisited}
-          accessibilityLabel={`${place.name} gezildi olarak işaretle`}
-          style={{
-            flex: 1,
-            height: 56,
-            borderRadius: 8,
-            borderWidth: 2,
-            borderColor: people[me].color,
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexDirection: 'row',
-            gap: 6,
-          }}>
-          <Icon name="check" size={20} color={people[me].color} strokeWidth={2.6} />
-          <Display size={22} color={people[me].color} style={{ letterSpacing: 0.8 }}>
-            Gezdik
-          </Display>
-        </Press>
+        {ticketId ? (
+          <Button
+            label="Bileti aç"
+            icon="ticket"
+            variant="outline"
+            display={false}
+            flex={1}
+            onPress={() => router.push({ pathname: '/bilet/[id]', params: { id: ticketId } })}
+          />
+        ) : (
+          <Press
+            haptic="medium"
+            onPress={onVisited}
+            accessibilityLabel={`${place.name} gezildi olarak işaretle`}
+            style={{
+              flex: 1,
+              height: 56,
+              borderRadius: 8,
+              borderWidth: 2,
+              borderColor: people[me].color,
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexDirection: 'row',
+              gap: 6,
+            }}>
+            <Icon name="check" size={20} color={people[me].color} strokeWidth={2.6} />
+            <Display size={22} color={people[me].color} style={{ letterSpacing: 0.8 }}>
+              Gezdik
+            </Display>
+          </Press>
+        )}
       </TicketBody>
+      {ticketId && (
+        <Press
+          onPress={onVisited}
+          haptic="medium"
+          accessibilityLabel={`${place.name} gezildi olarak işaretle`}
+          style={{ height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Icon name="pen" size={18} color={people[me].color} />
+          <Body style={{ fontFamily: fonts.bodyBold }} color={people[me].color}>
+            Gezdik, üstünü çiz
+          </Body>
+        </Press>
+      )}
     </Ticket>
   );
 }

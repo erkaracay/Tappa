@@ -11,6 +11,7 @@ const listeners = new Set<Listener>();
 function changed() {
   listeners.forEach((l) => l());
 }
+export const notifyChange = changed;
 export function useDbVersion() {
   const [v, setV] = useState(0);
   useEffect(() => {
