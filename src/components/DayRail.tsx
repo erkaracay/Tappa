@@ -5,7 +5,7 @@ import { line, palette } from '@/theme/tokens';
 import { Dashed } from './Dashed';
 import { Press } from './Press';
 
-export type RailDay = { key: string; day: number; weekday: string };
+export type RailDay = { key: string; big: string; small: string };
 
 /** The day rail across the top: one ticket-stub cell per trip day. */
 export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selected: string; onSelect: (key: string) => void }) {
@@ -20,7 +20,7 @@ export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selecte
               <Press
                 haptic="light"
                 onPress={() => onSelect(d.key)}
-                accessibilityLabel={`${d.day} ${d.weekday}`}
+                accessibilityLabel={`${d.big} ${d.small}`}
                 accessibilityState={{ selected: on }}
                 style={{
                   width: 60,
@@ -30,10 +30,10 @@ export function DayRail({ days, selected, onSelect }: { days: RailDay[]; selecte
                   backgroundColor: on ? palette.navy : palette.paper,
                 }}>
                 <Display size={26} color={on ? palette.white : palette.ink}>
-                  {String(d.day)}
+                  {d.big}
                 </Display>
                 <Label color={on ? palette.white : palette.ink} style={{ letterSpacing: 0.8 }}>
-                  {d.weekday}
+                  {d.small}
                 </Label>
               </Press>
             </View>

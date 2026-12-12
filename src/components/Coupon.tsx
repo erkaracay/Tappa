@@ -3,34 +3,40 @@ import { View } from 'react-native';
 import { Display, Hand } from '@/theme/Text';
 import { palette, people, radius, space, type PersonId } from '@/theme/tokens';
 import { Dashed } from './Dashed';
+import { Icon } from './Icon';
 import { Press } from './Press';
 import { Scribble } from './Scribble';
 
 export type Note = { by: PersonId; text: string };
 
 /**
- * One stop of the day as a tear-off coupon: time block, dashed rule, the
- * place, and handwritten notes in each writer's colour. Tapping the strike
- * button crosses the name out in the marker's colour.
+ * One place as a tear-off coupon: time block, dashed rule, the name, and
+ * handwritten notes in each writer's colour. "Çiz" crosses the name
+ * out in the marker's colour; the small arrow undoes it.
  */
 export function Coupon({
   time,
+  stub,
   name,
   notes = [],
-  past,
   visitedBy,
   me,
+  onPress,
   onToggleVisited,
   right,
+  dim,
 }: {
-  time: string;
+  time?: string | null;
+  /** Text for the left block when there is no time, e.g. the city. */
+  stub?: string;
   name: string;
   notes?: Note[];
-  past?: boolean;
   visitedBy?: PersonId | null;
   me: PersonId;
+  onPress?: () => void;
   onToggleVisited?: () => void;
   right?: React.ReactNode;
+  dim?: boolean;
 }) {
   const done = !!visitedBy;
   const markColor = people[visitedBy ?? me].color;
@@ -39,22 +45,29 @@ export function Coupon({
       <View
         style={{
           width: 76,
-          backgroundColor: past ? palette.navyFaded : palette.navy,
+          backgroundColor: done || dim ? palette.navyFaded : palette.navy,
           borderTopLeftRadius: radius.coupon + 1,
           borderBottomLeftRadius: radius.coupon + 1,
           alignItems: 'center',
           justifyContent: 'center',
+          paddingHorizontal: 4,
         }}>
-        <Display color={palette.white} size={26}>
-          {time}
-        </Display>
+        {time ? (
+          <Display color={palette.white} size={26}>
+            {time}
+          </Display>
+        ) : (
+          <Display color={palette.white} size={17} style={{ letterSpacing: 0.8, textAlign: 'center' }}>
+            {stub ?? 'Serbest'}
+          </Display>
+        )}
       </View>
       <Dashed direction="vertical" />
       <Press
-        haptic={done ? 'light' : 'none'}
-        disabled={!onToggleVisited || !done}
-        onPress={onToggleVisited}
-        accessibilityLabel={done ? `${name}, gezildi. Geri almak için dokun.` : name}
+        haptic="none"
+        disabled={!onPress}
+        onPress={onPress}
+        accessibilityLabel={`${name}${done ? ', gezildi' : ''}. Düzenlemek için dokun.`}
         style={{ flex: 1, paddingHorizontal: space.md, paddingVertical: 10, justifyContent: 'center' }}>
         <Scribble done={done} color={markColor} seed={name}>
           <Display size={25}>{name}</Display>
@@ -65,7 +78,7 @@ export function Coupon({
           </Hand>
         ))}
       </Press>
-      {!done && onToggleVisited ? (
+      {onToggleVisited && !done ? (
         <Press
           haptic="medium"
           onPress={onToggleVisited}
@@ -74,15 +87,26 @@ export function Coupon({
             alignSelf: 'center',
             marginRight: space.md,
             height: 46,
-            paddingHorizontal: 12,
+            paddingHorizontal: 10,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
             borderWidth: 2,
             borderColor: people[me].color,
             borderRadius: radius.button,
             justifyContent: 'center',
           }}>
+          <Icon name="pen" size={18} color={people[me].color} strokeWidth={2.4} />
           <Display size={19} color={people[me].color} style={{ letterSpacing: 0.8 }}>
-            Üstünü çiz
+            Çiz
           </Display>
+        </Press>
+      ) : onToggleVisited && done ? (
+        <Press
+          onPress={onToggleVisited}
+          accessibilityLabel={`${name} işaretini geri al`}
+          style={{ alignSelf: 'center', width: 44, height: 44, marginRight: 6, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="undo" size={20} color={palette.inkSoft} />
         </Press>
       ) : (
         right && <View style={{ alignSelf: 'center', marginRight: 14 }}>{right}</View>
