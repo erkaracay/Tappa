@@ -11,7 +11,7 @@ import { useTripState } from '@/data/trip';
 import { Body, Display, Label } from '@/theme/Text';
 import { palette, people, space, type PersonId } from '@/theme/tokens';
 
-/** Join the other phone's trip with its six-letter code (or a tappa://katil?kod= link). */
+/** Pair with the other phone using its six-letter code (or a tappa://katil?kod= link). Old per-trip codes still work. */
 export default function Join() {
   const { kod } = useLocalSearchParams<{ kod?: string }>();
   const { me, setMe } = useTripState();
@@ -41,9 +41,9 @@ export default function Join() {
           <BackLink label="Geri" />
           <Limon size={48} />
           <Display size={52} accessibilityRole="header">
-            Geziye katıl
+            Eşleş
           </Display>
-          <Body style={{ marginTop: 6 }}>Diğer telefondaki Gezi sayfasında altı harfli bir kod var.</Body>
+          <Body style={{ marginTop: 6 }}>Diğer telefonda gezi ayarlarının altında altı harfli bir eşleşme kodu var. Bir kere yazman yeterli.</Body>
         </View>
         {!sync.available ? (
           <Body color={palette.coralDeep}>Ortak düzenleme için Supabase ayarları eksik (.env.local).</Body>
@@ -59,9 +59,9 @@ export default function Join() {
               </View>
             </View>
             {sync.error && <Body color={palette.coralDeep}>{sync.error}</Body>}
-            <Button label={busy ? 'Katılınıyor' : 'Katıl'} icon="check" onPress={go} />
+            <Button label={busy ? 'Eşleşiyor' : 'Eşleş'} icon="check" onPress={go} />
             <Body size={13} color={palette.inkSoft}>
-              Ortak gezi bu telefona ayrı bir gezi olarak gelir. Buradaki diğer gezilerin olduğu gibi kalır.
+              Onun bütün gezileri bu telefona gelir, buradaki gezilerin de ona gider. Sonra açılan yeni geziler de iki telefonda birden olur.
             </Body>
           </>
         )}

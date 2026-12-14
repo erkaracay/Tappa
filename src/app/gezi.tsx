@@ -40,7 +40,7 @@ function TripSettings() {
       await removeTripLocally(db, trip.id);
       router.dismissTo('/geziler');
     };
-    const msg = 'Gezi bu telefondan silinir. Ortaksa diğer telefonda kalır.';
+    const msg = 'Gezi bu telefondan silinir. Ortaksa diğer telefonda kalır ve buraya geri gelmez.';
     if (Platform.OS === 'web') {
       go();
       return;
@@ -172,30 +172,42 @@ function syncLine(lastOk: string | null) {
   return `Son eşitleme ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}.`;
 }
 
-/** Share the trip with the other phone: invite code, status, manual sync. */
+/** Pair with the other phone once; then every trip is shared. Code, status, manual sync. */
 function ShareTicket() {
-  const { me, trip } = useTrip();
+  const { me } = useTrip();
   const sync = useSync();
   const [busy, setBusy] = useState(false);
   if (!me) return null;
   const other = me === 'erkin' ? 'ezgi' : 'erkin';
+  const name = people[other].name;
+  const toThem = `${name}'${other === 'ezgi' ? 'ye' : 'e'}`;
+
+  const status = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Body size={13} style={{ flex: 1 }} color={sync.error ? palette.coralDeep : palette.ink}>
+        {sync.syncing ? 'Eşitleniyor.' : sync.error ?? syncLine(sync.lastOk)}
+      </Body>
+      <Button label="Şimdi eşitle" variant="dashed" display={false} height={44} onPress={sync.run} />
+    </View>
+  );
 
   return (
     <Ticket style={{ marginTop: space.xl }}>
-      <TicketHeader title={`${people[other].name} ile ortak`} bg={people[other].color} />
+      <TicketHeader title={`${name} ile ortak`} bg={people[other].color} />
       {!sync.available ? (
         <TicketBody roundBottom>
           <Body>Ortak düzenleme için Supabase ayarları eksik (.env.local).</Body>
         </TicketBody>
-      ) : sync.shared && sync.code ? (
+      ) : sync.paired && sync.code ? (
         <>
           <TicketBody style={{ gap: 6, alignItems: 'center', paddingVertical: 16 }}>
-            <Label>Katılma kodu</Label>
+            <Body style={{ textAlign: 'center' }}>{`${name} ile eşleştiniz. Bütün geziler ortak, yeni açtıklarınız da.`}</Body>
+            <Label style={{ marginTop: 8 }}>Eşleşme kodu</Label>
             <Display size={60} style={{ letterSpacing: 6 }} selectable>
               {sync.code}
             </Display>
             <Hand color={people[me].color} size={15}>
-              {`${people[other].name.toLowerCase()} bunu kendi telefonunda yazacak`}
+              {`${name.toLowerCase()} bunu bir kere yazacak, o kadar`}
             </Hand>
           </TicketBody>
           <Perforation />
@@ -206,29 +218,28 @@ function ShareTicket() {
               variant="coral"
               onPress={() =>
                 Share.share({
-                  message: `Tappa'da ${trip.name} gezimize katıl. Kod: ${sync.code}\ntappa://katil?kod=${sync.code}`,
+                  message: `Tappa'da eşleşelim, bütün gezilerimiz ortak olsun. Kod: ${sync.code}\ntappa://katil?kod=${sync.code}`,
                 })
               }
             />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Body size={13} style={{ flex: 1 }} color={sync.error ? palette.coralDeep : palette.ink}>
-                {sync.syncing ? 'Eşitleniyor.' : sync.error ?? syncLine(sync.lastOk)}
-              </Body>
-              <Button label="Şimdi eşitle" variant="dashed" display={false} height={44} onPress={sync.run} />
-            </View>
+            {status}
           </TicketBody>
         </>
       ) : (
         <TicketBody roundBottom style={{ gap: 10, paddingBottom: 14 }}>
-          <Body>{`Paylaşınca ${people[other].name} aynı geziyi görür ve düzenler. İnternet yokken de çalışır, bağlanınca eşitlenir.`}</Body>
+          <Body>
+            {sync.shared
+              ? `Bu gezi ${name} ile ortak. Bir kere eşleşin, bütün geziler ortak olsun. Yeni açtıkların da kendiliğinden ${toThem} gider.`
+              : `Bir kere eşleşin, bütün geziler ortak olsun. ${name} hepsini görür ve düzenler, yeni açtıkların da kendiliğinden gider. İnternet yokken de çalışır, bağlanınca eşitlenir.`}
+          </Body>
           {sync.error && <Body color={palette.coralDeep}>{sync.error}</Body>}
           <Button
-            label={busy ? 'Açılıyor' : 'Paylaşımı aç'}
+            label={busy ? 'Eşleşiyor' : `${name} ile eşleş`}
             variant="butter"
             onPress={async () => {
               setBusy(true);
               try {
-                await sync.share(me);
+                await sync.pair(me);
               } catch {
                 // shown via sync.error
               } finally {
@@ -237,6 +248,7 @@ function ShareTicket() {
             }}
           />
           <Button label="Kodum var, katıl" variant="dashed" display={false} height={44} onPress={() => router.push('/katil')} />
+          {sync.shared && status}
         </TicketBody>
       )}
     </Ticket>

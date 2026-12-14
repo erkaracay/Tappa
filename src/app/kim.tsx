@@ -58,7 +58,7 @@ export default function Who() {
         ))}
       </View>
       <View style={{ marginHorizontal: space.lg, marginTop: 28 }}>
-        <Button label="Kodum var, geziye katıl" variant="dashed" display={false} height={48} onPress={() => router.push('/katil')} />
+        <Button label="Kodum var, eşleş" variant="dashed" display={false} height={48} onPress={() => router.push('/katil')} />
       </View>
     </Screen>
   );

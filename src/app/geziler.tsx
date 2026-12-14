@@ -85,7 +85,7 @@ export default function Trips() {
 
       <View style={{ marginHorizontal: space.lg, marginTop: space.xl, gap: 12 }}>
         <Button label="Yeni gezi" icon="plus" onPress={() => router.push('/gezi-yeni')} />
-        <Button label="Kodum var, ortak geziye katıl" variant="dashed" display={false} height={48} onPress={() => router.push('/katil')} />
+        <Button label="Kodum var, eşleş" variant="dashed" display={false} height={48} onPress={() => router.push('/katil')} />
       </View>
     </Screen>
   );
