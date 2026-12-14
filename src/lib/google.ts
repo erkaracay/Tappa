@@ -50,12 +50,32 @@ export async function searchPlaces(query: string, city: string): Promise<FoundPl
 
 export type TransitLeg =
   | { mode: 'walk'; minutes: number }
-  | { mode: 'transit'; minutes: number; line: string; vehicle: string; stops: number; from: string; to: string; departs?: string; headsign?: string };
+  | {
+      mode: 'transit';
+      minutes: number;
+      line: string;
+      vehicle: string;
+      stops: number;
+      from: string;
+      to: string;
+      departs?: string;
+      headsign?: string;
+      /** Line colour from signage, as #RRGGBB, when Google knows it. */
+      color?: string;
+      textColor?: string;
+      /** Google vehicle type, e.g. SUBWAY, BUS, TRAM, RAIL. */
+      kind?: string;
+    };
 
 export type TransitRoute = { minutes: number; legs: TransitLeg[] };
 
 const secs = (d?: string) => (d ? Number(d.replace('s', '')) : 0);
 const mins = (s: number) => Math.max(1, Math.round(s / 60));
+/** Google sends colours as "#rrggbb" (sometimes without the #). */
+const hex = (c?: string) => {
+  const m = c?.trim().match(/^#?([0-9a-f]{6})$/i);
+  return m ? `#${m[1].toUpperCase()}` : undefined;
+};
 
 type ApiStep = {
   travelMode?: string;
@@ -65,7 +85,7 @@ type ApiStep = {
     localizedValues?: { departureTime?: { time?: { text?: string } } };
     headsign?: string;
     stopCount?: number;
-    transitLine?: { name?: string; nameShort?: string; vehicle?: { type?: string; name?: { text?: string } } };
+    transitLine?: { name?: string; nameShort?: string; color?: string; textColor?: string; vehicle?: { type?: string; name?: { text?: string } } };
   };
 };
 
@@ -108,6 +128,9 @@ export async function transitRoute(from: LatLng, to: LatLng, arriveBy?: string):
         to: t.stopDetails?.arrivalStop?.name ?? '',
         departs: t.localizedValues?.departureTime?.time?.text,
         headsign: t.headsign,
+        color: hex(t.transitLine?.color),
+        textColor: hex(t.transitLine?.textColor),
+        kind: t.transitLine?.vehicle?.type,
       });
     } else {
       const last = legs[legs.length - 1];
