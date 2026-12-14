@@ -213,32 +213,33 @@ export async function inviteCode(db: SQLiteDatabase, tripId: string) {
   return getSetting(db, `invite:${tripId}`);
 }
 
-let running: Promise<void> | null = null;
-
-/** Push then pull one shared trip. Concurrent calls share one run. */
-export function syncNow(db: SQLiteDatabase, tripId: string): Promise<void> {
-  running ??= (async () => {
-    try {
-      if (!(await inviteCode(db, tripId))) return;
-      await ensureSession();
-      await push(db, tripId);
-      const changed = await pull(db, tripId);
-      await setSetting(db, `last_ok:${tripId}`, now());
-      if (changed) notifyChange();
-    } finally {
-      running = null;
-    }
-  })();
-  return running;
+/** The pair code, if this phone is paired with the other one. Then every trip is shared. */
+export async function pairCode(db: SQLiteDatabase) {
+  return getSetting(db, 'pair');
 }
 
-/** Put a trip on the server and get its invite code. */
-export async function shareTrip(db: SQLiteDatabase, tripId: string, person: PersonId) {
-  await ensureSession();
-  const trip = (await db.getFirstAsync<{ id: string; name: string; start_date: string | null; updated_at: string }>(
+type RemoteTrip = { id: string; name: string; start_date: string | null; updated_at: string; invite_code: string };
+
+/** Make a trip that came from the server a local one, ready to pull. */
+async function addRemoteTrip(db: SQLiteDatabase, t: RemoteTrip) {
+  await db.runAsync(
+    'INSERT INTO trips (id, name, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+    t.id,
+    t.name,
+    t.start_date,
+    now(),
+    iso(t.updated_at),
+  );
+  await setSetting(db, `invite:${t.id}`, t.invite_code);
+}
+
+/** Put one local trip on the server (the server hands it to the pair, if any). */
+async function putTrip(db: SQLiteDatabase, tripId: string, person: PersonId) {
+  const trip = await db.getFirstAsync<{ id: string; name: string; start_date: string | null; updated_at: string }>(
     'SELECT id, name, start_date, updated_at FROM trips WHERE id = ?',
     tripId,
-  ))!;
+  );
+  if (!trip) return null;
   const { data, error } = await supabase().rpc('share_trip', {
     p_id: trip.id,
     p_name: trip.name,
@@ -249,32 +250,131 @@ export async function shareTrip(db: SQLiteDatabase, tripId: string, person: Pers
   if (error) throw error;
   await setSetting(db, `push:${trip.id}`, EPOCH);
   await setSetting(db, `invite:${trip.id}`, data as string);
-  await syncNow(db, trip.id);
   return data as string;
 }
 
 /**
- * Join the other phone's trip with its code. It arrives as a new trip on
- * this phone (trips already here stay as they are) and opens.
+ * For a paired phone: learn the pair if the other phone made it, bring in
+ * trips the other phone added, and put trips only this phone has on the
+ * server. Returns ids of trips that arrived. Trips removed from this phone
+ * stay removed.
  */
-export async function joinTrip(db: SQLiteDatabase, code: string, person: PersonId) {
-  await ensureSession();
-  const { data, error } = await supabase().rpc('join_trip', { p_code: code.trim(), p_person: person });
+async function reconcile(db: SQLiteDatabase): Promise<string[]> {
+  if (!(await pairCode(db))) {
+    const { data, error } = await supabase().rpc('my_pair');
+    if (error) throw error;
+    if (!data) return [];
+    await setSetting(db, 'pair', data as string);
+  }
+  const { data, error } = await supabase()
+    .from('trips')
+    .select('id, name, start_date, updated_at, invite_code')
+    .order('start_date', { ascending: true, nullsFirst: false });
   if (error) throw error;
-  const remote = (data as { id: string; name: string; start_date: string | null; updated_at: string; invite_code: string }[])[0];
-  await db.runAsync(
-    'INSERT INTO trips (id, name, start_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
-    remote.id,
-    remote.name,
-    remote.start_date,
-    now(),
-    iso(remote.updated_at),
-  );
-  await setSetting(db, `invite:${remote.id}`, remote.invite_code);
-  await setSetting(db, 'current_trip', remote.id);
-  await syncNow(db, remote.id);
+  const arrived: string[] = [];
+  for (const t of (data ?? []) as RemoteTrip[]) {
+    if (await getSetting(db, `invite:${t.id}`)) continue;
+    if (await getSetting(db, `gone:${t.id}`)) continue;
+    await addRemoteTrip(db, t);
+    arrived.push(t.id);
+  }
+  const me = (await getSetting(db, 'me')) as PersonId | null;
+  if (me) {
+    const local = await db.getAllAsync<{ id: string }>(
+      "SELECT id FROM trips t WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = 'invite:' || t.id)",
+    );
+    for (const t of local) await putTrip(db, t.id, me);
+  }
+  return arrived;
+}
+
+async function syncTrip(db: SQLiteDatabase, tripId: string) {
+  await push(db, tripId);
+  const changed = await pull(db, tripId);
+  await setSetting(db, `last_ok:${tripId}`, now());
+  return changed;
+}
+
+async function run(db: SQLiteDatabase, tripId: string | null, full: boolean) {
+  const paired = !!(await pairCode(db));
+  if (!paired) {
+    // Not paired: only shared trips sync. A full run also asks the server
+    // whether the other phone paired us, but only if something is shared.
+    const anyShared = await db.getFirstAsync("SELECT 1 FROM settings WHERE key LIKE 'invite:%'");
+    if (!anyShared || (!full && !(tripId && (await inviteCode(db, tripId))))) return;
+  }
+  await ensureSession();
+  let changed = 0;
+  let ids: string[] = [];
+  if (full) {
+    changed += (await reconcile(db)).length;
+    ids = (await db.getAllAsync<{ id: string }>("SELECT t.id FROM trips t JOIN settings s ON s.key = 'invite:' || t.id")).map((r) => r.id);
+  } else if (tripId) {
+    if (paired && !(await inviteCode(db, tripId))) {
+      const me = (await getSetting(db, 'me')) as PersonId | null;
+      if (me) await putTrip(db, tripId, me);
+    }
+    if (await inviteCode(db, tripId)) ids = [tripId];
+  }
+  for (const id of ids) changed += await syncTrip(db, id);
+  if (changed) notifyChange();
+}
+
+let tail: Promise<unknown> = Promise.resolve();
+
+/**
+ * Push then pull. A plain run syncs the open trip; a full run (on open, on
+ * return to the app, by hand) also brings in new trips from the other phone
+ * and syncs every shared trip. Runs never overlap.
+ */
+export function syncNow(db: SQLiteDatabase, tripId: string | null, full = false): Promise<void> {
+  const next = tail.catch(() => {}).then(() => run(db, tripId, full));
+  tail = next;
+  return next;
+}
+
+/** Pair with the other phone (or get the code of the pair this phone is in). */
+export async function makePair(db: SQLiteDatabase, person: PersonId) {
+  await ensureSession();
+  const { data, error } = await supabase().rpc('pair_code', { p_person: person });
+  if (error) throw error;
+  await setSetting(db, 'pair', data as string);
+  await syncNow(db, null, true);
+  return data as string;
+}
+
+/**
+ * Join with the other phone's code. A pair code brings all of its trips here
+ * and sends this phone's trips there. An old per-trip code still works.
+ * Returns the trip to open, if one arrived.
+ */
+export async function joinWithCode(db: SQLiteDatabase, code: string, person: PersonId) {
+  await ensureSession();
+  const { data, error } = await supabase().rpc('join_pair', { p_code: code.trim(), p_person: person });
+  let open: string | null = null;
+  if (error) {
+    if (!error.message.includes('code not found')) throw error;
+    const { data: t, error: te } = await supabase().rpc('join_trip', { p_code: code.trim(), p_person: person });
+    if (te) throw te;
+    const remote = (t as RemoteTrip[])[0];
+    await addRemoteTrip(db, remote);
+    open = remote.id;
+  } else {
+    await setSetting(db, 'pair', data as string);
+  }
+  const before = new Set((await db.getAllAsync<{ id: string }>('SELECT id FROM trips')).map((r) => r.id));
+  await syncNow(db, null, true);
+  if (!open) {
+    const arrived = await db.getFirstAsync<{ id: string }>(
+      `SELECT id FROM trips WHERE id NOT IN (${[...before].map(() => '?').join(',') || "''"})
+       ORDER BY start_date IS NULL, start_date LIMIT 1`,
+      ...before,
+    );
+    open = arrived?.id ?? null;
+  }
+  if (open) await setSetting(db, 'current_trip', open);
   notifyChange();
-  return remote.id;
+  return open;
 }
 
 /** Live updates: any change on the other phone triggers a sync here. */
@@ -284,6 +384,16 @@ export function subscribe(tripId: string, onChange: () => void) {
     ch.on('postgres_changes', { event: '*', schema: 'public', table: s.table, filter: `trip_id=eq.${tripId}` }, onChange);
   }
   ch.on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` }, onChange);
+  ch.subscribe();
+  return () => {
+    supabase().removeChannel(ch);
+  };
+}
+
+/** A trip added for this phone (the other phone made a new one). */
+export function subscribeMembership(userId: string, onChange: () => void) {
+  const ch = supabase().channel(`member-${userId}`);
+  ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'trip_members', filter: `user_id=eq.${userId}` }, onChange);
   ch.subscribe();
   return () => {
     supabase().removeChannel(ch);

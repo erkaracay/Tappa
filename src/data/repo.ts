@@ -116,7 +116,7 @@ export async function renameTrip(db: SQLiteDatabase, tripId: string, name: strin
 
 /**
  * Remove a trip from this phone only. If it is shared, the other phone and
- * the server keep it, and it can be joined again with the code.
+ * the server keep it, and it does not come back here.
  */
 export async function removeTripLocally(db: SQLiteDatabase, tripId: string) {
   await db.withTransactionAsync(async () => {
@@ -127,6 +127,8 @@ export async function removeTripLocally(db: SQLiteDatabase, tripId: string) {
     await db.runAsync('DELETE FROM days WHERE trip_id = ?', tripId);
     await db.runAsync('DELETE FROM trips WHERE id = ?', tripId);
     await db.runAsync("DELETE FROM settings WHERE key LIKE ? OR (key = 'current_trip' AND value = ?)", `%:${tripId}`, tripId);
+    // So a paired phone does not bring it back from the server.
+    await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", `gone:${tripId}`);
   });
   changed();
 }
