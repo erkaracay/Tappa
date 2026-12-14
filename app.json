@@ -44,6 +44,12 @@
         "light": "./assets/images/icon.png",
         "dark": "./assets/images/icon-dark.png",
         "tinted": "./assets/images/icon-tinted.png"
+      },
+      "bundleIdentifier": "com.entrocode.tappa",
+      "appleTeamId": "943RYUZZHY",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
       }
     }
   }
