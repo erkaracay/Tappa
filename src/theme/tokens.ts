@@ -21,6 +21,21 @@ export const palette = {
   white: '#FFFFFF',
 } as const;
 
+/**
+ * The Google map, toned down so our pins and route lines are the loudest
+ * thing on it. Same family as the ground colour.
+ */
+export const mapColors = {
+  land: '#E4EAEE',
+  park: '#CFDCC6',
+  water: '#AFC6D8',
+  road: '#FFFFFF',
+  roadEdge: '#C9D3DA',
+  label: '#5A5346',
+  labelHalo: '#F3F6F8',
+  transit: '#8FA3B5',
+} as const;
+
 /** Each traveller writes, scribbles and marks in their own colour. */
 export const people = {
   erkin: { name: 'Erkin', color: palette.navy },

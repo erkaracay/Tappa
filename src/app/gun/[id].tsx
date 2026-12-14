@@ -30,6 +30,17 @@ export default function DayPlan() {
         </Display>
         {date && <Body style={{ marginTop: 4 }}>{date}</Body>}
       </View>
+      {places.length > 0 && (
+        <View style={{ marginHorizontal: space.lg, marginTop: space.md }}>
+          <Button
+            label="Haritada gör"
+            icon="map"
+            variant="butter"
+            height={52}
+            onPress={() => router.push({ pathname: '/harita', params: { day: day.id } })}
+          />
+        </View>
+      )}
       <View style={{ marginHorizontal: space.lg, marginTop: space.lg, gap: 10 }}>
         {places.length === 0 && (
           <Hand color={people[me].color} size={16} style={{ marginBottom: 4 }}>

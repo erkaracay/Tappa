@@ -10,8 +10,8 @@ import { Press } from './Press';
 type Item = { label: string; icon: IconName; onPress: () => void };
 
 /**
- * The paper drawer at the bottom of the screen. Not a tab bar: two big
- * pulls (Biletler, Yerler) that slide sheets up over the day.
+ * The paper drawer at the bottom of the screen. Not a tab bar: a few big
+ * pulls (Biletler, Yerler, Harita) that open over the day.
  */
 export function Drawer({ items }: { items: Item[] }) {
   const insets = useSafeAreaInsets();

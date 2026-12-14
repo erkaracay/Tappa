@@ -2,7 +2,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { palette } from '@/theme/tokens';
 
-export type IconName = 'walk' | 'bus' | 'train' | 'ticket' | 'pin' | 'arrow' | 'back' | 'plus' | 'check' | 'undo' | 'minus' | 'star' | 'trash' | 'settings' | 'pen' | 'plane' | 'fork' | 'bed' | 'file' | 'image' | 'down' | 'share' | 'users';
+export type IconName = 'walk' | 'bus' | 'train' | 'ticket' | 'pin' | 'arrow' | 'back' | 'plus' | 'check' | 'undo' | 'minus' | 'star' | 'trash' | 'settings' | 'pen' | 'plane' | 'fork' | 'bed' | 'file' | 'image' | 'down' | 'share' | 'users' | 'map' | 'locate';
 
 const paths: Record<IconName, React.ReactNode> = {
   walk: (
@@ -44,6 +44,15 @@ const paths: Record<IconName, React.ReactNode> = {
       <Circle cx={9} cy={8} r={3} />
       <Circle cx={17} cy={9} r={2.4} />
       <Path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 14.2c3 .2 5.5 2.6 5.5 5.8" />
+    </>
+  ),
+  // Folded paper map.
+  map: <Path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />,
+  locate: (
+    <>
+      <Circle cx={12} cy={12} r={6.5} />
+      <Circle cx={12} cy={12} r={2} />
+      <Path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
     </>
   ),
   star: <Path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z" />,

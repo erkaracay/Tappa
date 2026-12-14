@@ -17,6 +17,7 @@ import { Screen } from '@/components/Screen';
 import { Perforation, Ticket, TicketBody, TicketHeader } from '@/components/Ticket';
 import { cityDayNo, dayDate, longDate, railLabel, todayIndex } from '@/data/dates';
 import { italyTime } from '@/data/transit';
+import { mapsDirections } from '@/lib/mapsLink';
 import { TransitInfo, useStopRoute } from '@/components/TransitInfo';
 import { getDayPlaces, getStay, toggleVisited, useLive, type PlaceWithNotes } from '@/data/repo';
 import { getTickets, TICKET_KINDS, type Ticket as TicketRow } from '@/data/tickets';
@@ -60,6 +61,7 @@ function TripToday() {
           items={[
             { label: 'Biletler', icon: 'ticket', onPress: () => router.push('/cuzdan') },
             { label: 'Yerler', icon: 'pin', onPress: () => router.push('/yerler') },
+            { label: 'Harita', icon: 'map', onPress: () => router.push({ pathname: '/harita', params: { day: day.id } }) },
           ]}
         />
       }
@@ -247,13 +249,6 @@ function NextStop({
   onVisited: () => void;
 }) {
   const route = useStopRoute(place, prev, arriveBy, stay);
-  // Same start as our route. Maps falls back to "Your location" when there is no origin.
-  const o = route.origin;
-  const origin = o
-    ? o.placeId
-      ? `&origin=${encodeURIComponent(o.name)}&origin_place_id=${o.placeId}`
-      : `&origin=${o.at.lat},${o.at.lng}`
-    : '';
   return (
     <Ticket style={{ marginTop: space.md }}>
       <TicketHeader title="Sıradaki durak" right={place.time ? undefined : 'Saat yok'} />
@@ -287,11 +282,7 @@ function NextStop({
           label="Git"
           iconAfter="arrow"
           flex={1.2}
-          onPress={() =>
-            Linking.openURL(
-              `https://www.google.com/maps/dir/?api=1${origin}&destination=${encodeURIComponent(`${place.name}, ${place.city}`)}${place.google_place_id ? `&destination_place_id=${place.google_place_id}` : ''}&travelmode=transit`,
-            )
-          }
+          onPress={() => Linking.openURL(mapsDirections(place, route.origin))}
         />
         {ticketId ? (
           <Button

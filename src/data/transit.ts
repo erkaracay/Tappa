@@ -44,6 +44,14 @@ export function minusMinutes(time: string, m: number) {
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
 
+/** Cache key for a route, shared by Bugün and the map so they reuse each other's answers. */
+export function routeKey(from: LatLng, to: LatLng, arriveBy?: string) {
+  return `${from.lat.toFixed(4)},${from.lng.toFixed(4)}>${to.lat.toFixed(4)},${to.lng.toFixed(4)}|${arriveBy ?? 'now'}`;
+}
+
+/** Farther apart than this, two stops are not a city ride. */
+export const CITY_KM = NEAR_KM;
+
 type State = {
   route: TransitRoute | null;
   /** Where the route starts: a previous stop's name, or "Konumun". */
@@ -112,7 +120,7 @@ export function useTransit(
     if (!to || !hasMapsKey()) return;
     // Far away or no start yet: nothing to ask Google (see the return below).
     if (gap || far || !from) return;
-    const key = `${fromKey}>${toKey}|${arriveBy ?? 'now'}`;
+    const key = routeKey(from, to, arriveBy);
     (async () => {
       const cached = await readRouteCache<TransitRoute>(db, key);
       if (cached && alive) setState({ route: cached.value, fromLabel, loading: true, error: null, stale: false, needsLocation: false, far: false });
