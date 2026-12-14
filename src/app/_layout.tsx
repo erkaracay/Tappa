@@ -39,6 +39,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="kim" options={{ gestureEnabled: false }} />
             <Stack.Screen name="gun/[id]" />
+            <Stack.Screen name="harita" />
             <Stack.Screen name="yerler" />
             <Stack.Screen name="yer/[id]" options={{ presentation: 'modal' }} />
             <Stack.Screen name="gezi" />

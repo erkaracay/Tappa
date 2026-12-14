@@ -67,7 +67,11 @@ export type TransitLeg =
       kind?: string;
     };
 
-export type TransitRoute = { minutes: number; legs: TransitLeg[] };
+/** A piece of the route line for the map: one walk or one ride, as a Google encoded polyline. */
+export type RouteSegment = { mode: 'walk' | 'transit'; path: string; color?: string };
+
+/** `segments` is missing in routes cached before the map screen existed. */
+export type TransitRoute = { minutes: number; legs: TransitLeg[]; segments?: RouteSegment[] };
 
 const secs = (d?: string) => (d ? Number(d.replace('s', '')) : 0);
 const mins = (s: number) => Math.max(1, Math.round(s / 60));
@@ -80,6 +84,7 @@ const hex = (c?: string) => {
 type ApiStep = {
   travelMode?: string;
   staticDuration?: string;
+  polyline?: { encodedPolyline?: string };
   transitDetails?: {
     stopDetails?: { departureStop?: { name?: string }; arrivalStop?: { name?: string }; departureTime?: string };
     localizedValues?: { departureTime?: { time?: { text?: string } } };
@@ -99,7 +104,7 @@ export async function transitRoute(from: LatLng, to: LatLng, arriveBy?: string):
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': KEY,
-      'X-Goog-FieldMask': 'routes.duration,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails',
+      'X-Goog-FieldMask': 'routes.duration,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails,routes.legs.steps.polyline',
     },
     body: JSON.stringify({
       origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
@@ -114,8 +119,14 @@ export async function transitRoute(from: LatLng, to: LatLng, arriveBy?: string):
   const r = json.routes?.[0];
   if (!r) return null;
   const legs: TransitLeg[] = [];
+  const segments: RouteSegment[] = [];
   for (const step of r.legs?.flatMap((l) => l.steps ?? []) ?? []) {
     const s = secs(step.staticDuration);
+    const path = step.polyline?.encodedPolyline;
+    if (path) {
+      const ride = step.travelMode === 'TRANSIT';
+      segments.push({ mode: ride ? 'transit' : 'walk', path, color: ride ? hex(step.transitDetails?.transitLine?.color) : undefined });
+    }
     if (step.travelMode === 'TRANSIT' && step.transitDetails) {
       const t = step.transitDetails;
       legs.push({
@@ -138,5 +149,5 @@ export async function transitRoute(from: LatLng, to: LatLng, arriveBy?: string):
       else legs.push({ mode: 'walk', minutes: mins(s) });
     }
   }
-  return { minutes: mins(secs(r.duration)), legs: legs.filter((l) => l.mode === 'transit' || l.minutes > 0) };
+  return { minutes: mins(secs(r.duration)), legs: legs.filter((l) => l.mode === 'transit' || l.minutes > 0), segments };
 }
